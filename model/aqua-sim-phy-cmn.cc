@@ -393,6 +393,7 @@ AquaSimPhyCmn::Recv(Ptr<Packet> p)
   p->RemoveHeader(pstamp);
   p->PeekHeader(asHeader);
   p->AddHeader(pstamp);
+  std::cerr << "[PHY::Recv] node=" << GetNetDevice()->GetAddress() << " p_id=" << p->GetUid() << " dir=" << asHeader.GetDirection() << std::endl << std::flush;
 
   //NS_LOG_DEBUG ("direction=" << asHeader.GetDirection());
 
@@ -439,6 +440,7 @@ Ptr<Packet>
 AquaSimPhyCmn::PrevalidateIncomingPkt(Ptr<Packet> p)
 {
   NS_LOG_FUNCTION(this << p);
+  std::cerr << "[PHY::Prevalidate] node=" << GetNetDevice()->GetAddress() << " pkt size=" << p->GetSize() << std::endl << std::flush;
 
   AquaSimPacketStamp pstamp;
   AquaSimHeader asHeader;
@@ -469,24 +471,27 @@ AquaSimPhyCmn::PrevalidateIncomingPkt(Ptr<Packet> p)
 //				      || GetNetDevice()->GetTransmissionStatus() == SEND
 //              || GetNetDevice()->GetTransmissionStatus() == RECV /* possible collision */
 //				      || pstamp.GetPr() < m_RXThresh)
-  if ((EM() && EM()->GetEnergy() <= 0) || GetNetDevice()->GetTransmissionStatus() == RECV /* possible collision */
-				      || pstamp.GetPr() < m_RXThresh)
-  {
-    /**
-    * p still can pass since its signal may affect other packets
-    * when this node wake up or start to receive other packets
-    */
-    NS_LOG_DEBUG("PrevalidateIncomingPkt: packet error");
+  
+  // Drop only if no energy or frequency mismatch
+  if ((EM() && EM()->GetEnergy() <= 0) || !MatchFreq(pstamp.GetFreq()) || GetNetDevice()->FailureStatus()) {
+    NS_LOG_DEBUG("PrevalidateIncomingPkt: packet error (energy/freq/failure)");
     asHeader.SetErrorFlag(true);
-    // Set the collision flag to true as well
     m_collision_flag = true;
     m_rxCollTrace();
+    p->AddHeader(asHeader);
+    return p;
   }
-  else {
-      GetNetDevice()->SetTransmissionStatus(RECV);
-      //SetPhyStatus(PHY_RECV);
-      //finish recv packet
-      Simulator::Schedule(CalcTxTime(asHeader.GetSize()),&AquaSimNetDevice::SetTransmissionStatus,GetNetDevice(),NIDLE);
+  
+  // Always set status to RECV and schedule NIDLE transition
+  // Let CollisionCheck handle collisions
+  GetNetDevice()->SetTransmissionStatus(RECV);
+  Time nidleDelay = CalcTxTime(asHeader.GetSize());
+  Simulator::Schedule(nidleDelay, &AquaSimNetDevice::SetTransmissionStatus, GetNetDevice(), NIDLE);
+
+  // Check if signal is too weak (below RX threshold) - still process for collision
+  if (pstamp.GetPr() < m_RXThresh) {
+    NS_LOG_DEBUG("PrevalidateIncomingPkt: packet error (weak signal)");
+    asHeader.SetErrorFlag(true);
   }
 
   UpdateRxEnergy(txTime, (bool)asHeader.GetErrorFlag());
@@ -600,6 +605,7 @@ void
 AquaSimPhyCmn::SendPktUp(Ptr<Packet> p)
 {
   NS_LOG_FUNCTION(this);
+  std::cerr << "[PHY::SendPktUp] node=" << GetNetDevice()->GetAddress() << " p_id=" << p->GetUid() << std::endl;
   AquaSimHeader ash;
   MacHeader mach;
 	p->RemoveHeader(ash);
@@ -615,6 +621,7 @@ AquaSimPhyCmn::SendPktUp(Ptr<Packet> p)
     return;
   }
 
+  std::cerr << "[PHY::Demux] node=" << GetNetDevice()->GetAddress() << " DemuxPType=" << (int)mach.GetDemuxPType() << " pkt size=" << p->GetSize() << std::endl << std::flush;
   switch (mach.GetDemuxPType()){
   case MacHeader::UWPTYPE_OTHER:
     if(m_device->MacEnabled())
@@ -831,6 +838,7 @@ double AquaSimPhyCmn::GetTransRange()
 void 
 AquaSimPhyCmn::CollisionCheck(Ptr<Packet> packet)
 {
+  std::cerr << "[PHY::CollisionCheck] node=" << GetNetDevice()->GetAddress() << " collision_flag=" << m_collision_flag << std::endl;
   AquaSimHeader asHeader;
   packet->RemoveHeader(asHeader);
   // If some packets were receved during the TxTime of the original packet, then mark it as collided as well

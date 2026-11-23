@@ -28,6 +28,7 @@
 #include "aqua-sim-header.h"
 #include "aqua-sim-routing.h"
 #include "aqua-sim-mac.h"
+#include "uwsn-app-tag.h"
 
 //Aqua Sim Routing
 
@@ -75,7 +76,8 @@ AquaSimRouting::GetTypeId(void)
 }
 
 AquaSimRouting::AquaSimRouting() :
-  trafficPktsTrace(0), trafficBytesTrace(0), m_sendUpPktCount(0)
+  trafficPktsTrace(0), trafficBytesTrace(0), m_sendUpPktCount(0), m_sendDownCount(0),
+    m_dataTxCount(0)
 {
   m_data.clear(); //just in case.
   NS_LOG_FUNCTION(this);
@@ -156,10 +158,19 @@ AquaSimRouting::SendUp(Ptr<Packet> p)
 bool
 AquaSimRouting::SendDown(Ptr<Packet> p, AquaSimAddress nextHop, Time delay)
 {
-  //cmh->uw_flag() = true;
-  //cmh->addr_type() = NS_AF_INET;
   NS_LOG_FUNCTION(this << p << nextHop << delay);
   NS_ASSERT(p != nullptr);
+
+  // Per-protocol transmission accounting + hop counting for end-to-end metrics.
+  // (Base class so every protocol is measured identically.)
+  m_sendDownCount++;
+  UwsnAppTag appTag;
+  if (p->PeekPacketTag(appTag))
+  {
+    m_dataTxCount++;
+    appTag.IncHops();
+    p->ReplacePacketTag(appTag);
+  }
 
   //add header to packet
   AquaSimHeader header;
@@ -192,7 +203,7 @@ AquaSimRouting::SendDown(Ptr<Packet> p, AquaSimAddress nextHop, Time delay)
 void
 AquaSimRouting::SendPacket(Ptr<Packet> p)
 {
-  NS_LOG_FUNCTION(this << m_mac);
+  NS_LOG_FUNCTION(this);
   m_routingTxCbTrace(p);
   if (!m_mac->TxProcess(p))
     NS_LOG_DEBUG(this << "Mac recv error");

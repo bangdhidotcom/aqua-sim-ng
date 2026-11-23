@@ -51,6 +51,14 @@ AquaSimChannel::~AquaSimChannel ()
 {
 }
 
+void
+AquaSimChannel::PhyRecvStatic(Ptr<AquaSimPhy> phy, Ptr<Packet> p)
+{
+  std::cerr << "[PhyRecvStatic] called, phy=" << phy << " p=" << p << std::endl;
+  std::cerr << "[PhyRecvStatic] node=" << phy->GetNetDevice()->GetAddress() << std::endl << std::flush;
+  phy->Recv(p);
+}
+
 TypeId
 AquaSimChannel::GetTypeId ()
 {
@@ -163,8 +171,12 @@ AquaSimChannel::SendUp (Ptr<Packet> p, Ptr<AquaSimPhy> tifp)
   std::vector<PktRecvUnit> * recvUnits = m_prop->ReceivedCopies(sender, p, m_deviceList);
 
   allPktCounter++;  //Debug... remove
+  std::cerr << "[Channel::Receive] sender=" << sender->GetAddress() << " numReceivers=" << recvUnits->size() << std::endl;
   for (std::vector<PktRecvUnit>::size_type i = 0; i < recvUnits->size(); i++) {
     allRecvPktCounter++;  //Debug .. remove
+    double dist = Distance(sender, (*recvUnits)[i].recver);
+    std::cerr << "[Channel::Receive] recver=" << (*recvUnits)[i].recver->GetAddress() 
+              << " dist=" << dist << " delay=" << (*recvUnits)[i].pDelay.GetMilliSeconds() << "ms" << std::endl;
     if (sender == (*recvUnits)[i].recver)
     {
       continue;
@@ -205,7 +217,22 @@ AquaSimChannel::SendUp (Ptr<Packet> p, Ptr<AquaSimPhy> tifp)
     NS_LOG_DEBUG ("Channel. NodeS:" << sender->GetAddress() << " NodeR:" << recver->GetAddress() << " S.Phy:" << sender->GetPhy() << " R.Phy:" << recver->GetPhy() << " packet:" << p
 		  << " TxTime:" << asHeader.GetTxTime() << pDelay);
 
-    Simulator::Schedule(pDelay, &AquaSimPhy::Recv, rifp, p->Copy());
+    std::cerr << "[Channel::Schedule] sender=" << sender->GetAddress() 
+              << " recver=" << recver->GetAddress() 
+              << " now=" << Simulator::Now().GetMilliSeconds() << "ms"
+              << " delay=" << pDelay.GetMilliSeconds() << "ms"
+              << " at=" << (Simulator::Now() + pDelay).GetMilliSeconds() << "ms" << std::endl;
+    // Use static function to ensure correct virtual dispatch
+    auto pCopy = p->Copy();
+    Time scheduledTime = Simulator::Now() + pDelay;
+    std::cerr << "[Channel::Deliver] t=" << Simulator::Now().GetMilliSeconds() << "ms sender=" << sender->GetAddress() 
+              << " recver=" << recver->GetAddress() 
+              << " dist=" << Distance(sender, recver) << "m" << std::endl;
+    Simulator::Schedule(pDelay, &AquaSimChannel::PhyRecvStatic, rifp, pCopy);
+    if (i == 0) {
+        std::cerr << "[Channel::Schedule] Event count after first schedule: " << Simulator::GetEventCount() 
+                  << " scheduled at " << scheduledTime.GetMilliSeconds() << "ms" << std::endl;
+    }
 
     /* TODO in future support multiple phy with below code.
      *

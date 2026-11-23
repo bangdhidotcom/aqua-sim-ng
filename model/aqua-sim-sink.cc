@@ -20,6 +20,7 @@
 
 #include <stdlib.h>
 #include <stdio.h>
+#include <set>
 
 #include "aqua-sim-sink.h"
 #include "aqua-sim-header.h"
@@ -63,7 +64,7 @@ bool
 SenseArea::IsInSenseArea(double nx, double ny, double nz)
 {
   double deltaX, deltaY, deltaZ, distance;
-  set<SenseAreaElem>::iterator pos = AreaSet.begin();
+  std::set<SenseAreaElem>::iterator pos = AreaSet.begin();
   while (pos != AreaSet.end()) {
     deltaX = nx - (*pos).senseX;
     deltaY = ny - (*pos).senseY;

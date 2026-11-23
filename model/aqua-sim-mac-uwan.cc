@@ -598,8 +598,8 @@ AquaSimUwan::ProcessMissingList(Ptr<Packet> pkt, AquaSimAddress src)
 {
   NS_LOG_FUNCTION(this);
 
-  uint8_t data[pkt->GetSize()];
-  pkt->CopyData(data,pkt->GetSize());
+  std::vector<uint8_t> data(pkt->GetSize());
+  pkt->CopyData(data.data(), pkt->GetSize());
   /*
 	uint node_num_ = *((uint*)data);
 	data += sizeof(uint);*/

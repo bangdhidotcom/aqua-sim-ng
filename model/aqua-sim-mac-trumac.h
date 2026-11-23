@@ -19,7 +19,7 @@
  */
 
 #ifndef AQUA_SIM_MAC_TRUMAC_H
-#define AQUA_SIM_MAC_TRMUAC_H
+#define AQUA_SIM_MAC_TRUMAC_H
 
 #include "aqua-sim-mac.h"
 #include "aqua-sim-header.h"

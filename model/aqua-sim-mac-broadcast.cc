@@ -158,18 +158,15 @@ AquaSimBroadcastMac::TxProcess(Ptr<Packet> pkt)
       pkt->AddHeader(mach);
       pkt->AddHeader(ash);
       //Phy()->SetPhyStatus(PHY_SEND);
+      // std::cerr << "[MAC::TxProcess:NIDLE] t=" << Simulator::Now().GetMilliSeconds() << "ms node=" << m_device->GetAddress() << " counter=" << m_backoffCounter << std::endl;
       SendDown(pkt);
       m_backoffCounter=0;
       return true;
   case RECV:
     {
-      double backoff=m_rand->GetValue()*BC_BACKOFF;
-      NS_LOG_DEBUG("BACKOFF time:" << backoff << " on node:" << m_device->GetAddress() << "\n");
-      //pkt->AddHeader(mach);
-      pkt->AddHeader(ash);
-      Simulator::Schedule(Seconds(backoff),&AquaSimBroadcastMac::BackoffHandler,this,pkt);
+      NS_LOG_DEBUG("Dropping packet: MAC is in RECV state on node:" << m_device->GetAddress());
+      return false;
     }
-      return true;
   case SEND:
     {
       double backoff=m_rand->GetValue()*BC_BACKOFF;

@@ -93,6 +93,10 @@ private:
 	//void sortLists(void);
 	//void updateNodesList(class MobileNode *mn, double oldX);
 	//MobileNode **getAffectedNodes(MobileNode *mn, double radius, int *numAffectedNodes);
+
+  // Static helper for scheduling PHY Recv with correct virtual dispatch
+  static void PhyRecvStatic(Ptr<AquaSimPhy> phy, Ptr<Packet> p);
+
   int allPktCounter;
   int sentPktCounter;
   int allRecvPktCounter;

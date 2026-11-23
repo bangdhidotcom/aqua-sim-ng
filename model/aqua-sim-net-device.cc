@@ -701,9 +701,11 @@ AquaSimNetDevice::SetTransmissionStatus(TransStatus status)
     NS_LOG_DEBUG("END TRANSMITTING PACKET");
   m_transStatus = status;
 
- if (!m_mac->SendQueueEmpty()) {
-     std::pair<Ptr<Packet>,TransStatus> sendPacket = m_mac->SendQueuePop();
-     m_mac->SendDown(sendPacket.first,sendPacket.second);
+ if (status == NIDLE && m_transStatus == SEND) {
+     if (!m_mac->SendQueueEmpty()) {
+         std::pair<Ptr<Packet>,TransStatus> sendPacket = m_mac->SendQueuePop();
+         m_mac->SendDown(sendPacket.first,sendPacket.second);
+     }
  }
 }
 

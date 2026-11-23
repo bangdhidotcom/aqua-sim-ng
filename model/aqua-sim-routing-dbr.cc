@@ -22,6 +22,7 @@
 #include "aqua-sim-header.h"
 #include "aqua-sim-header-routing.h"
 #include "aqua-sim-pt-tag.h"
+#include "uwsn-app-tag.h"
 
 #include "ns3/ipv4-header.h"
 #include "ns3/log.h"
@@ -41,7 +42,14 @@ NS_LOG_COMPONENT_DEFINE("AquaSimDBR");
 #define DBR_MAX_RANGE	100	// maximal transmmition range
 #define DBR_MIN_BACKOFF	0.0	// minimal backoff time for the packet
 
-#define USE_FLOODING_ALG 0	// test for pure flooding protocol
+// NOTE: this name must NOT be defined at all unless the pure-flooding variant is
+// wanted. The switch at the bottom of this file is `#ifdef USE_FLOODING_ALG`, which
+// tests *definedness*, so `#define USE_FLOODING_ALG 0` still selects flooding and
+// leaves the real DBR (greedy + recovery) unreachable. That shipped for a while and
+// every measurement was taken against a flooding baseline: it showed up as DBR's PDR
+// *increasing* with void size (55.3% -> 55.5% -> 60.0% for none/small/large) and as
+// zero sensitivity to depth, which no depth-based scheme can do.
+// #define USE_FLOODING_ALG 1
 #define DBR_USE_ROUTEFLAG
 #define DBR_MAX_HOPS	3
 #define DBR_DEPTH_THRESHOLD 0.0
@@ -142,6 +150,8 @@ MyPacketQueue::update(Ptr<Packet> p, double t)
 			else
 				return false;
 		}
+		++iter;  // upstream forgot this: the loop spun forever on any non-empty
+		         // queue whose head had a different packet id (TCP would hang too)
 	}
 
 	// not found
@@ -1060,6 +1070,12 @@ AquaSimDBR::Recv(Ptr<Packet> p, const Address &dest, uint16_t protocolNumber)
 		return true;
 	}
 
+	if (GetNetDevice()->GetSinkStatus())
+	{// the sink is the destination: hand the data up and never relay it
+		NS_LOG_DEBUG("AquaSimDBR::Recv: sink delivers packet");
+		return SendUp(p);
+	}
+
 	if ((src == GetNetDevice()->GetAddress()) &&
 	    (ash.GetNumForwards() == 0))
 	{// packet I'm originating
@@ -1072,15 +1088,32 @@ AquaSimDBR::Recv(Ptr<Packet> p, const Address &dest, uint16_t protocolNumber)
 	ash.SetDirection(AquaSimHeader::DOWN);
 	//ash->addr_type_ = AF_INET;
   ptag.SetPacketType(AquaSimPtTag::PT_DBR);
-	ash.SetSize(dbrh.Size() + IP_HDR_LEN);
+  // Mark the frame as already carrying a DBR header. Without this, every relay
+  // sees NumForwards == 0, pushes a *second* DBR header, and then parses that
+  // zeroed copy (mode BEACON) and silently drops the data packet.
+  ash.SetNumForwards(1);
 	ash.SetNextHop(AquaSimAddress::GetBroadcast());
 	//iph.SetTtl(128);
 
+	// End-to-end metric tag: attached exactly once, at the source.
+	// No protocol decision reads the tag, so it cannot create oracle leakage.
+	AquaSimAddress myDbrAddr = AquaSimAddress::ConvertFrom(GetNetDevice()->GetAddress());
+	uint32_t dbrSeq = m_pktCnt++;
+	UwsnAppTag appTag;
+	if (!p->PeekPacketTag(appTag))
+	{
+		appTag.Set(myDbrAddr.GetAsInt(), dbrSeq, Simulator::Now().GetNanoSeconds());
+		p->AddPacketTag(appTag);
+		uwsn::GetStats().dataGenerated++;
+	}
+
 	// setup DBR header
 	dbrh.SetMode(DBRH_DATA_GREEDY);
-	//dbrh.GetPacketID((int)GetNetDevice()->GetAddress());
-	dbrh.SetPacketID(m_pktCnt++);
+	dbrh.SetPacketID(AquaSimRouting::MakeUniquePacketId(myDbrAddr, dbrSeq));
 	dbrh.SetDepth(model->GetPosition().z);		// save the depth info
+
+	// Accurate size: p currently holds the payload only (ash + dbrh stripped).
+	ash.SetSize(p->GetSize() + dbrh.GetSerializedSize());
 
 	// broadcasting the pkt
 	NS_ASSERT(!ash.GetErrorFlag());
@@ -1229,7 +1262,8 @@ AquaSimDBR::HandlePktForward(Ptr<Packet> p)
   ash.SetDirection(AquaSimHeader::DOWN);
 	//ash->addr_type_ = AF_INET;
 	ptag.SetPacketType(AquaSimPtTag::PT_DBR);
-	ash.SetSize(dbrh.Size() + IP_HDR_LEN);
+	// Accurate size: p currently holds the payload only (ash + dbrh stripped).
+	ash.SetSize(p->GetSize() + dbrh.GetSerializedSize());
 	ash.SetNextHop(AquaSimAddress::GetBroadcast());
 
 	switch (dbrh.GetMode())
@@ -1326,6 +1360,10 @@ AquaSimDBR::HandlePktForward(Ptr<Packet> p)
 	{
 		m_pq.insert(q);
 		m_latest = expected_send_time;
+    // ns-3.42 Timer refuses to re-Schedule while an event is already pending
+    // (Timer::Schedule NS_FATAL "Event is still running while re-scheduling").
+    // The queue head can still be waiting here, so cancel first.
+    if (m_sendTimer->IsRunning()) m_sendTimer->Cancel();
     m_sendTimer->Schedule(Seconds(delay));
 	}
 	else
@@ -1338,6 +1376,7 @@ AquaSimDBR::HandlePktForward(Ptr<Packet> p)
 			if (expected_send_time < m_latest)
 			{
 				m_latest = expected_send_time;
+        if (m_sendTimer->IsRunning()) m_sendTimer->Cancel();
         m_sendTimer->Schedule(Seconds(delay));
 			}
 		}

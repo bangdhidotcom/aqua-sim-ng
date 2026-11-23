@@ -64,6 +64,40 @@ public:
   int SendUpPktCount() {return m_sendUpPktCount;}
   int TrafficInPkts() {return trafficPktsTrace.Get();}
   int TrafficInBytes() {return trafficBytesTrace.Get();}
+
+  /**
+   * Number of packets handed to the MAC by this routing instance (data frames,
+   * forwarded frames AND beacons). Used to compute packet overhead per
+   * delivered data packet. Implemented in the base class so every protocol is
+   * measured identically.
+   */
+  uint64_t SendDownCount() const {return m_sendDownCount;}
+
+  /**
+   * Start periodic neighbour discovery. Default is a no-op; protocols that
+   * rely on hello/beacon messages override it. The experiment harness calls
+   * this generically for every protocol after the simulation context exists,
+   * so a protocol can never silently run without neighbour information.
+   */
+  virtual void StartBeacons() {}
+
+  /**
+   * Number of times a *data* packet was handed to the lower layer
+   * (beacons/control frames excluded). This is the counter used for the
+   * normalised routing overhead metric.
+   */
+  uint64_t DataTxCount() const { return m_dataTxCount; }
+
+  /**
+   * Globally unique 32-bit packet identifier for a data packet.
+   * High 16 bits = node address, low 16 bits = per-source sequence number.
+   * Using the plain sequence number alone would collide between sources and
+   * make duplicate suppression drop legitimate packets of other flows.
+   */
+  static uint32_t MakeUniquePacketId(AquaSimAddress addr, uint32_t seq)
+  {
+    return (static_cast<uint32_t>(addr.GetAsInt()) << 16) | (seq & 0xFFFFu);
+  }
   //int TrafficInBytes(bool trafficBytesTrace);
 
   virtual void AssignInternalData(std::vector<std::string> collection);
@@ -122,6 +156,8 @@ private:
   TracedCallback<Ptr<const Packet> > m_routingTxCbTrace;
 
   int m_sendUpPktCount;
+  uint64_t m_sendDownCount;
+  uint64_t m_dataTxCount;
 
 };  //AquaSimRouting class
 

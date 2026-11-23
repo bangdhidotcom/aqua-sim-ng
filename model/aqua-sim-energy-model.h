@@ -42,7 +42,7 @@ class AquaSimNetDevice;
  *
  * \brief Energy model class to assist in recording and keeping state of node's energy.
  */
-class AquaSimEnergyModel : public DeviceEnergyModel
+class AquaSimEnergyModel : public ns3::energy::DeviceEnergyModel
 {
 public:
   static TypeId GetTypeId(void);
@@ -61,7 +61,7 @@ public:
   //inherited
   double GetCurrentA(void) const;
   double GetTotalEnergyConsumption(void) const;
-  void SetEnergySource(Ptr<EnergySource> source); //only called by DeviceEnergyModel helper...
+  void SetEnergySource(Ptr<ns3::energy::EnergySource> source); //only called by DeviceEnergyModel helper...
 
 
   //include callback if energy is <= 0.0 during decreasing... to call energy depleted on Phy using device...
@@ -97,7 +97,7 @@ private:
   double m_totalEnergyConsumption;	//if energy recharging where incorporated
 
   Ptr<AquaSimNetDevice> m_device;
-  Ptr<EnergySource> m_source;
+  Ptr<ns3::energy::EnergySource> m_source;
 
 
 };  //AquaSimEnergyModel class

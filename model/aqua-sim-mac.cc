@@ -168,7 +168,7 @@ AquaSimMac::SendUp(Ptr<Packet> p)
   NS_ASSERT(m_device);
   AquaSimHeader ash;
   p->PeekHeader(ash);
-  NS_LOG_DEBUG("Me(" << this->m_address.GetAsInt() << "): Received packet from Phy : " << ash.GetSize() << " bytes ; " << ash.GetTxTime().GetSeconds() << " sec. ; Dest: " << ash.GetDAddr().GetAsInt() << " ; Src: " << ash.GetSAddr().GetAsInt() << " ; Next H.: " << ash.GetNextHop().GetAsInt());
+  std::cerr << "[MAC::SendUp] node=" << m_device->GetAddress() << " routing=" << (Routing() ? "YES" : "NO") << std::endl;
   if (Routing()) {
     m_routingRxTrace(p);
     return Routing()->Recv(p,ash.GetDAddr(),0);
@@ -271,6 +271,7 @@ AquaSimMac::Recv(Ptr<Packet> p) {
   NS_ASSERT(m_device);// && m_phy && m_rout);
   AquaSimHeader asHeader;
   p->PeekHeader(asHeader);
+  std::cerr << "[MAC::Recv] t=" << Simulator::Now().GetMilliSeconds() << "ms node=" << m_device->GetAddress() << " dir=" << (int)asHeader.GetDirection() << " status=" << m_device->GetTransmissionStatus() << std::endl;
 
   switch (asHeader.GetDirection())
   {

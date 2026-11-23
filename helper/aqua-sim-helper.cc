@@ -171,7 +171,10 @@ AquaSimHelper::AquaSimHelper()
   m_phy.Set("Frequency", DoubleValue(25));
   m_phy.Set("K", DoubleValue(2.0));
   m_mac.SetTypeId("ns3::AquaSimBroadcastMac");
-  m_routing.SetTypeId("ns3::AquaSimStaticRouting");
+  // No default routing protocol on purpose. There used to be a hard-wired
+  // "ns3::AquaSimStaticRouting" here, which meant a caller that forgot SetRouting()
+  // silently got a different protocol instead of an error -- that is exactly how
+  // six comparators delivered 0 packets for a while. Callers must choose.
   m_energyM.SetTypeId("ns3::AquaSimEnergyModel");
   m_sync.SetTypeId("ns3::AquaSimSync");
   m_localization.SetTypeId("ns3::AquaSimRBLocalization");
@@ -388,6 +391,10 @@ AquaSimHelper::Create(Ptr<Node> node, Ptr<AquaSimNetDevice> device)
 {
   Ptr<AquaSimPhy> phy = m_phy.Create<AquaSimPhy>();
   Ptr<AquaSimMac> mac = m_mac.Create<AquaSimMac>();
+  NS_ABORT_MSG_IF(m_routing.GetTypeId().GetName().empty(),
+                  "AquaSimHelper: no routing protocol set. Call SetRouting() before Create();"
+                  " there is deliberately no default, because a silent default used to"
+                  " make unconfigured comparators run the wrong protocol.");
   Ptr<AquaSimRouting> routing = m_routing.Create<AquaSimRouting>();
   Ptr<AquaSimEnergyModel> energyM = m_energyM.Create<AquaSimEnergyModel>();
   //Ptr<AquaSimSync> sync = m_sync.Create<AquaSimSync>();
@@ -426,6 +433,7 @@ Ptr<AquaSimNetDevice>
 AquaSimHelper::CreateWithoutRouting(Ptr<Node> node, Ptr<AquaSimNetDevice> device)
 {
   Ptr<AquaSimPhy> phy = m_phy.Create<AquaSimPhy>();
+  std::cerr << "[AquaSimHelper::Create] Created PHY: " << phy->GetInstanceTypeId().GetName() << std::endl;
   Ptr<AquaSimMac> mac = m_mac.Create<AquaSimMac>();
   Ptr<AquaSimEnergyModel> energyM = m_energyM.Create<AquaSimEnergyModel>();
   //Ptr<AquaSimSync> sync = m_sync.Create<AquaSimSync>();

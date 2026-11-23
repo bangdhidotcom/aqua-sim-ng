@@ -31,8 +31,8 @@
 #include <stdlib.h>
 #include <stdio.h>
 
-
-#include "aqua-sim-routing-vbf.h"
+// VBHeader comes from aqua-sim-header-routing.h (included above); routing-vbf.h
+// was only ever reachable for that class and VBF routing is no longer built.
 
 namespace ns3 {
 

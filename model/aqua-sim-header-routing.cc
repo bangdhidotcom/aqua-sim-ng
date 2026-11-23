@@ -157,6 +157,7 @@ VBHeader::GetTypeId()
 uint32_t
 VBHeader::Deserialize(Buffer::Iterator start)
 {
+  constexpr double Z_BIAS = 10000.0; // 10km bias for negative Z
   Buffer::Iterator i = start;
   m_messType = i.ReadU8();
   m_pkNum = i.ReadU32();
@@ -166,7 +167,7 @@ VBHeader::Deserialize(Buffer::Iterator start)
   m_dataType = i.ReadU8();
   m_originalSource.x = ( (double) i.ReadU32() ) / 1000.0;
   m_originalSource.y = ( (double) i.ReadU32() ) / 1000.0;
-  m_originalSource.z = ( (double) i.ReadU32() ) / 1000.0;
+  m_originalSource.z = ( (double) i.ReadU32() ) / 1000.0 - Z_BIAS;
   m_token = ((uint32_t) i.ReadU32()) / 1000.0;
   m_ts = ((uint32_t) i.ReadU32()) / 1000.0;
   m_range = ((uint32_t) i.ReadU32()) / 1000.0;
@@ -174,16 +175,16 @@ VBHeader::Deserialize(Buffer::Iterator start)
   //This is bloated.
   m_info.o.x = ( (double) i.ReadU32() ) / 1000.0;
   m_info.o.y = ( (double) i.ReadU32() ) / 1000.0;
-  m_info.o.z = ( (double) i.ReadU32() ) / 1000.0;
+  m_info.o.z = ( (double) i.ReadU32() ) / 1000.0 - Z_BIAS;
   m_info.f.x = ( (double) i.ReadU32() ) / 1000.0;
   m_info.f.y = ( (double) i.ReadU32() ) / 1000.0;
-  m_info.f.z = ( (double) i.ReadU32() ) / 1000.0;
+  m_info.f.z = ( (double) i.ReadU32() ) / 1000.0 - Z_BIAS;
   m_info.t.x = ( (double) i.ReadU32() ) / 1000.0;
   m_info.t.y = ( (double) i.ReadU32() ) / 1000.0;
-  m_info.t.z = ( (double) i.ReadU32() ) / 1000.0;
+  m_info.t.z = ( (double) i.ReadU32() ) / 1000.0 - Z_BIAS;
   m_info.d.x = ( (double) i.ReadU32() ) / 1000.0;
   m_info.d.y = ( (double) i.ReadU32() ) / 1000.0;
-  m_info.d.z = ( (double) i.ReadU32() ) / 1000.0;
+  m_info.d.z = ( (double) i.ReadU32() ) / 1000.0 - Z_BIAS;
 
   return GetSerializedSize();
 }
@@ -198,6 +199,7 @@ VBHeader::GetSerializedSize(void) const
 void
 VBHeader::Serialize(Buffer::Iterator start) const
 {
+  constexpr double Z_BIAS = 10000.0; // 10km bias for negative Z
   Buffer::Iterator i = start;
   i.WriteU8(m_messType);
   i.WriteU32(m_pkNum);
@@ -209,7 +211,7 @@ VBHeader::Serialize(Buffer::Iterator start) const
   //Messy...
   i.WriteU32 ((uint32_t)(m_originalSource.x*1000.0+0.5)); //+0.5 for uint32_t typecast
   i.WriteU32 ((uint32_t)(m_originalSource.y*1000.0+0.5));
-  i.WriteU32 ((uint32_t)(m_originalSource.z*1000.0+0.5));
+  i.WriteU32 ((uint32_t)((m_originalSource.z + Z_BIAS)*1000.0+0.5));
 
   i.WriteU32((uint32_t)(m_token*1000.0));
   i.WriteU32((uint32_t)(m_ts*1000.0));
@@ -218,16 +220,16 @@ VBHeader::Serialize(Buffer::Iterator start) const
   //bloated.
   i.WriteU32 ((uint32_t)(m_info.o.x*1000.0+0.5));
   i.WriteU32 ((uint32_t)(m_info.o.y*1000.0+0.5));
-  i.WriteU32 ((uint32_t)(m_info.o.z*1000.0+0.5));
+  i.WriteU32 ((uint32_t)((m_info.o.z + Z_BIAS)*1000.0+0.5));
   i.WriteU32 ((uint32_t)(m_info.f.x*1000.0+0.5));
   i.WriteU32 ((uint32_t)(m_info.f.y*1000.0+0.5));
-  i.WriteU32 ((uint32_t)(m_info.f.z*1000.0+0.5));
+  i.WriteU32 ((uint32_t)((m_info.f.z + Z_BIAS)*1000.0+0.5));
   i.WriteU32 ((uint32_t)(m_info.t.x*1000.0+0.5));
   i.WriteU32 ((uint32_t)(m_info.t.y*1000.0+0.5));
-  i.WriteU32 ((uint32_t)(m_info.t.z*1000.0+0.5));
+  i.WriteU32 ((uint32_t)((m_info.t.z + Z_BIAS)*1000.0+0.5));
   i.WriteU32 ((uint32_t)(m_info.d.x*1000.0+0.5));
   i.WriteU32 ((uint32_t)(m_info.d.y*1000.0+0.5));
-  i.WriteU32 ((uint32_t)(m_info.d.z*1000.0+0.5));
+  i.WriteU32 ((uint32_t)((m_info.d.z + Z_BIAS)*1000.0+0.5));
 }
 
 void
@@ -443,15 +445,22 @@ uint32_t
 DBRHeader::Deserialize(Buffer::Iterator start)
 {
   Buffer::Iterator i = start;
-  m_position.x = ( (double) i.ReadU32() ) / 1000.0;
-  m_position.y = ( (double) i.ReadU32() ) / 1000.0;
-  m_position.z = ( (double) i.ReadU32() ) / 1000.0;
+  // Fields are read back as SIGNED. They used to be written as
+  // (uint32_t)(v*1000.0 + 0.5) while every caller stores negative values there
+  // (positions below the surface, depth = z < 0): -80.0 became 4294887296 and came
+  // back as 4294887.296. Relays then evaluated `myz - 4.29e6 < 0` and dropped every
+  // packet, which is why the baseline sat at 0% PDR once the real greedy path was
+  // compiled (the flooding branch never reads these fields, so it hid the bug).
+  auto rd = [&i]() { return ((double) (int32_t) i.ReadU32()) / 1000.0; };
+  m_position.x = rd();
+  m_position.y = rd();
+  m_position.z = rd();
   m_packetID = i.ReadU32();
   m_mode = i.ReadU8();
   m_nhops = i.ReadU16();
   m_prevHop = (AquaSimAddress) i.ReadU16();
   m_owner = (AquaSimAddress) i.ReadU16();
-  m_depth = ((double) i.ReadU32()) / 1000.0;
+  m_depth = rd();
 
   return GetSerializedSize();
 }
@@ -467,15 +476,21 @@ void
 DBRHeader::Serialize(Buffer::Iterator start) const
 {
   Buffer::Iterator i = start;
-  i.WriteU32 ((uint32_t)(m_position.x*1000.0 +0.5));
-  i.WriteU32 ((uint32_t)(m_position.y*1000.0 +0.5));
-  i.WriteU32 ((uint32_t)(m_position.z*1000.0 +0.5));
+  // int32_t round-trip: see Deserialize. Casting a negative double straight to
+  // uint32_t is what produced 4294887.296 for a -80 m depth.
+  auto wr = [&i](double v)
+  {
+    i.WriteU32((uint32_t) (int32_t) (v * 1000.0 + (v < 0 ? -0.5 : 0.5)));
+  };
+  wr(m_position.x);
+  wr(m_position.y);
+  wr(m_position.z);
   i.WriteU32(m_packetID);
   i.WriteU8(m_mode);
   i.WriteU16(m_nhops);
   i.WriteU16(m_prevHop.GetAsInt());
   i.WriteU16(m_owner.GetAsInt());
-  i.WriteU32((uint32_t)(m_depth*1000.0 + 0.5));
+  wr(m_depth);
 }
 
 void

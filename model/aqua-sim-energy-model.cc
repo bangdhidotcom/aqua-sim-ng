@@ -38,7 +38,7 @@ TypeId
 AquaSimEnergyModel::GetTypeId()
 {
   static TypeId tid = TypeId ("ns3::AquaSimEnergyModel")
-    .SetParent<DeviceEnergyModel> ()
+    .SetParent<ns3::energy::DeviceEnergyModel> ()
     .AddConstructor<AquaSimEnergyModel> ()
     .AddAttribute ("NetDevice", "The Aqua Sim Net Device this model resides on.",
       PointerValue (),
@@ -137,7 +137,7 @@ AquaSimEnergyModel::GetTotalEnergyConsumption(void) const
 
 //only called by DeviceEnergyModel helper...
 void
-AquaSimEnergyModel::SetEnergySource(Ptr<EnergySource> source)
+AquaSimEnergyModel::SetEnergySource(Ptr<ns3::energy::EnergySource> source)
 {
   NS_LOG_FUNCTION(this);
   NS_ASSERT(source != nullptr);

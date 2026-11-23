@@ -23,6 +23,7 @@
 #include "aqua-sim-header.h"
 #include "aqua-sim-pt-tag.h"
 #include "aqua-sim-propagation.h"
+#include "uwsn-app-tag.h"
 
 #include "ns3/log.h"
 #include "ns3/integer.h"
@@ -355,6 +356,13 @@ AquaSimVBF::Recv(Ptr<Packet> packet, const Address &dest, uint16_t protocolNumbe
     vbh.SetExtraInfo_t(m_targetPos);
     vbh.SetExtraInfo_o(sModel->GetPosition());
 
+    UwsnAppTag appTag;
+    if (!packet->PeekPacketTag(appTag)) {
+      appTag.Set(AquaSimAddress::ConvertFrom(GetNetDevice()->GetAddress()).GetAsInt(),
+                 packet->GetUid(), Simulator::Now().GetNanoSeconds());
+      packet->AddPacketTag(appTag);
+      uwsn::GetStats().dataGenerated++;
+    }
     packet->AddHeader(vbh);
   } else {
     packet->PeekHeader(vbh);
@@ -378,6 +386,14 @@ AquaSimVBF::Recv(Ptr<Packet> packet, const Address &dest, uint16_t protocolNumbe
               << " ; Forwards: " << ash.GetNumForwards()
               << " ; "
                );
+
+  // DEBUG
+  std::cerr << "[VBF::Recv] node=" << AquaSimAddress::ConvertFrom(m_device->GetAddress()).GetAsInt()
+            << " dir=" << (ash.GetDirection() == AquaSimHeader::DOWN ? "DOWN" : "UP")
+            << " forwards=" << ash.GetNumForwards()
+            << " target=" << m_targetPos.x << "," << m_targetPos.y << "," << m_targetPos.z
+            << " myPos=" << GetNetDevice()->GetPosition().x << "," << GetNetDevice()->GetPosition().y << "," << GetNetDevice()->GetPosition().z
+            << " width=" << m_width << std::endl;
   packet->AddHeader(ash);
 
 	//unsigned char msg_type =vbh.GetMessType();  //unused
@@ -404,6 +420,11 @@ AquaSimVBF::Recv(Ptr<Packet> packet, const Address &dest, uint16_t protocolNumbe
 	}
 
 	vbf_neighborhood *hashPtr= PktTable.GetHash(vbh.GetSenderAddr(), vbh.GetPkNum());
+  // DEBUG
+  std::cerr << "[VBF::Recv::Hash] node=" << GetNetDevice()->GetAddress()
+            << " sender=" << vbh.GetSenderAddr()
+            << " pkNum=" << vbh.GetPkNum()
+            << " hashPtr=" << (hashPtr ? "FOUND" : "NULL") << std::endl;
 	// Received this packet before ?
 
 	if (hashPtr != NULL) {
@@ -430,6 +451,8 @@ AquaSimVBF::Recv(Ptr<Packet> packet, const Address &dest, uint16_t protocolNumbe
     packet->AddHeader(vbh);
     packet->AddHeader(ash);
 
+    // DEBUG
+    std::cerr << "[VBF::Recv::BeforeConsiderNew] node=" << GetNetDevice()->GetAddress() << std::endl;
 		ConsiderNew(packet);
 	}
 
@@ -445,6 +468,12 @@ AquaSimVBF::ConsiderNew(Ptr<Packet> pkt)
   pkt->RemoveHeader(ash);
   pkt->PeekHeader(vbh);
   pkt->AddHeader(ash);
+
+  // DEBUG
+  std::cerr << "[VBF::ConsiderNew] node=" << GetNetDevice()->GetAddress()
+            << " msg_type=" << (int)vbh.GetMessType()
+            << " targetAddr=" << vbh.GetTargetAddr()
+            << " myAddr=" << GetNetDevice()->GetAddress() << std::endl;
 	unsigned char msg_type =vbh.GetMessType();
 	//unsigned int dtype = vbh.GetDataType();  //unused
 	double l;//,h;  //unused
@@ -459,6 +488,8 @@ AquaSimVBF::ConsiderNew(Ptr<Packet> pkt)
 	VBHeader gen_vbh;
 
 	//  printf("Vectorbasedforward:oops!\n");
+	// DEBUG
+	std::cerr << "[VBF::ConsiderNew::Switch] node=" << GetNetDevice()->GetAddress() << " msg_type=" << (int)msg_type << std::endl;
 	switch (msg_type) {
 	case INTEREST:
 		// printf("Vectorbasedforward:it is interest packet!\n");
@@ -588,11 +619,23 @@ AquaSimVBF::ConsiderNew(Ptr<Packet> pkt)
 	   return;
 	 */
 
-	case AS_DATA:
+	case AS_DATA: {
     NS_LOG_INFO("AquaSimVBF::ConsiderNew: data packet");
-		// printf("Vectorbasedforward(%d,%d):it is data packet(%d)! it target id is %d  coordinate is %f,%f,%f and range is %f\n",here_.addr_,here_.port_,vbh->pk_num,vbh->target_id.addr_,vbh->info.tx, vbh->info.ty,vbh->info.tz,vbh->range);
-		//  printf("Vectorbasedforward(%d):it is data packet(%d)\n",here_.addr_,vbh->pk_num);
 		from_nodeAddr = vbh.GetSenderAddr();
+		// DEBUG: address comparison
+		{
+			uint16_t myAddrInt = AquaSimAddress::ConvertFrom(GetNetDevice()->GetAddress()).GetAsInt();
+			uint16_t senderAddrInt = from_nodeAddr.GetAsInt();
+			uint16_t targetAddrInt = vbh.GetTargetAddr().GetAsInt();
+			std::cerr << "[VBF::AS_DATA] node=" << GetNetDevice()->GetAddress()
+			          << " sender=" << from_nodeAddr
+			          << " target=" << vbh.GetTargetAddr()
+			          << " myAddrInt=" << myAddrInt
+			          << " senderAddrInt=" << senderAddrInt
+			          << " targetAddrInt=" << targetAddrInt
+			          << " isSource=" << (myAddrInt == senderAddrInt ? "YES" : "NO")
+			          << " isTarget=" << (myAddrInt == targetAddrInt ? "YES" : "NO") << std::endl;
+		}
 
 		if (GetNetDevice()->GetAddress() == from_nodeAddr) {
 			// come from the same node, broadcast it
@@ -601,36 +644,33 @@ AquaSimVBF::ConsiderNew(Ptr<Packet> pkt)
 			return;
 		}
 		//CalculatePosition(pkt); not necessary with mobilitymodel
-		//  printf("vectorbasedforward: after MACprepare(pkt)\n");
 		l=Advance(pkt);
-		//h=Projection(pkt);  //never used...
-
 
 		if (GetNetDevice()->GetAddress()==vbh.GetTargetAddr())
 		{
-			// printf("Vectorbasedforward: %d is the target\n", here_.addr_);
-			DataForSink(pkt); // process it
+			std::cerr << "[VBF::AS_DATA] -> DataForSink (target) node=" << GetNetDevice()->GetAddress() << std::endl;
+			DataForSink(pkt);
 		}
-
-		else{
-			//  printf("Vectorbasedforward: %d is the not  target\n", here_.addr_);
+		else {
 			if (IsCloseEnough(pkt)) {
-        Vector * p1;
-        p1=new Vector[1];
-        p1[0].x=vbh.GetExtraInfo().f.x;
-        p1[0].y=vbh.GetExtraInfo().f.y;
-        p1[0].z=vbh.GetExtraInfo().f.z;
-				double delay=CalculateDelay(pkt,p1);  //TODO should just pass the Vector for easier memory management here.
-        delete p1;
-				double d2=(Distance(pkt)-m_device->GetPhy()->GetTransRange())/ns3::SOUND_SPEED_IN_WATER;
-				//printf("Vectorbasedforward: I am  not  target delay is %f d2=%f distance=%f\n",(sqrt(delay)*DELAY+d2*2),d2,Distance(pkt));
-        //std::cout << "DElay is " << (sqrt(delay)*DELAY+d2*2) << " d2 is " << d2 << " distance is " << Distance(pkt) << "\n";
-        SetDelayTimer(pkt,(sqrt(delay)*DELAY+d2*2));
+				std::cerr << "[VBF::AS_DATA] -> FORWARD (close enough) node=" << GetNetDevice()->GetAddress() << std::endl;
+				Vector * p1 = new Vector[1]();
+				p1[0].x = vbh.GetExtraInfo().f.x;
+				p1[0].y = vbh.GetExtraInfo().f.y;
+				p1[0].z = vbh.GetExtraInfo().f.z;
+				double delay = CalculateDelay(pkt, p1);
+				delete[] p1;
+				double d2 = (Distance(pkt) - m_device->GetPhy()->GetTransRange()) / ns3::SOUND_SPEED_IN_WATER;
+				SetDelayTimer(pkt, (sqrt(delay) * DELAY + d2 * 2));
 			}
-			else { pkt=0; }
+			else {
+				std::cerr << "[VBF::AS_DATA] -> DROP (not close enough) node=" << GetNetDevice()->GetAddress()
+				          << " dist=" << Distance(pkt) << " width=" << m_width << std::endl;
+				pkt = 0;
+			}
 		}
 		return;
-
+	}
 	default:
 
 		pkt=0;
@@ -811,7 +851,10 @@ AquaSimVBF::MACsend(Ptr<Packet> pkt, double delay)
 void
 AquaSimVBF::DataForSink(Ptr<Packet> pkt)
 {
-  if (!SendUp(pkt))
+  std::cerr << "[VBF::DataForSink] node=" << GetNetDevice()->GetAddress() << " calling SendUp" << std::endl;
+  bool result = SendUp(pkt);
+  std::cerr << "[VBF::DataForSink] SendUp returned " << (result ? "true" : "false") << std::endl;
+  if (!result)
     NS_LOG_WARN("DataForSink: Something went wrong when passing packet up to dmux.");
 }
 
@@ -864,7 +907,7 @@ AquaSimVBF::Timeout(Ptr<Packet> pkt)
 				{
 					int i=0;
 					Vector* tp;
-					tp=new Vector[1];
+					tp = new Vector[1]();
 
 					tp[0].x=hashPtr->neighbor[i].x;
 					tp[0].y=hashPtr->neighbor[i].y;
@@ -884,7 +927,7 @@ AquaSimVBF::Timeout(Ptr<Packet> pkt)
 						i++;
 					}
 
-					delete tp;
+					delete[] tp;
 					if(tdelay<=(m_priority/c)) {
 						MACprepare(pkt);
 						MACsend(pkt,0);
@@ -896,13 +939,13 @@ AquaSimVBF::Timeout(Ptr<Packet> pkt)
 			}
 			else{// I am the only neighbor
 				Vector* tp;
-				tp=new Vector[1];
+				tp = new Vector[1]();
 				tp[0].x=vbh.GetExtraInfo().f.x;
 				tp[0].y=vbh.GetExtraInfo().f.y;
 				tp[0].z=vbh.GetExtraInfo().f.z;
 				double delay=CalculateDelay(pkt,tp);
 
-				delete tp;
+				delete[] tp;
 				if (delay<=m_priority) {
 					// printf("vectorbasedforward: !!%f\n",delay);
 					MACprepare(pkt);
@@ -1003,6 +1046,11 @@ AquaSimVBF::Distance(Ptr<Packet> pkt)
 	//double y=GetNetDevice()->CY();// printf(" Vectorbasedforward: I am in advanced\n");
 	//double z=GetNetDevice()->CZ();
 	// printf("the target is %lf,%lf,%lf and my coordinates are %lf,%lf,%lf\n",tx,ty,tz,x,y,z);
+  // DEBUG
+  std::cerr << "[VBF::Distance] node=" << GetNetDevice()->GetAddress()
+            << " forwarder=(" << tx << "," << ty << "," << tz << ")"
+            << " myPos=(" << pos.x << "," << pos.y << "," << pos.z << ")"
+            << " dist=" << sqrt((tx-pos.x)*(tx-pos.x)+(ty-pos.y)*(ty-pos.y)+ (tz-pos.z)*(tz-pos.z)) << std::endl;
 	return sqrt((tx-pos.x)*(tx-pos.x)+(ty-pos.y)*(ty-pos.y)+ (tz-pos.z)*(tz-pos.z));
 }
 

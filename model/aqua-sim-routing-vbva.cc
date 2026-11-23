@@ -23,6 +23,7 @@
 #include "aqua-sim-header.h"
 #include "aqua-sim-pt-tag.h"
 #include "aqua-sim-propagation.h"
+#include "uwsn-app-tag.h"
 
 #include "ns3/log.h"
 #include "ns3/integer.h"
@@ -518,6 +519,13 @@ bool AquaSimVBVA::Recv(Ptr<Packet> packet, const Address &dest, uint16_t protoco
     vbh.SetForwardAddr(myAddr);
     vbh.SetTs(Simulator::Now().GetSeconds());
 
+    UwsnAppTag appTag;
+    if (!packet->PeekPacketTag(appTag)) {
+      appTag.Set(AquaSimAddress::ConvertFrom(GetNetDevice()->GetAddress()).GetAsInt(),
+                 packet->GetUid(), Simulator::Now().GetNanoSeconds());
+      packet->AddPacketTag(appTag);
+      uwsn::GetStats().dataGenerated++;
+    }
     packet->AddHeader(vbh);
   }
   else
@@ -899,7 +907,7 @@ void AquaSimVBVA::ProcessBackpressurePacket(Ptr<Packet> pkt)
 
 void AquaSimVBVA::ConsiderNew(Ptr<Packet> pkt)
 {
-  AquaSimHeader(ash);
+  AquaSimHeader ash;
   VBHeader vbh;
   pkt->RemoveHeader(ash);
   pkt->PeekHeader(vbh);

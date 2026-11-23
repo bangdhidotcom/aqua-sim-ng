@@ -627,7 +627,7 @@ AquaSimMacLibra::SelectNextHop(AquaSimAddress src_addr, AquaSimAddress dst_addr)
 	}
 
     // Select next-hop neighbor based on the softmax probabilities
-	uint32_t next_hop_index;
+	uint32_t next_hop_index = 0;
 	double point = m_rand->GetValue();
     double cur_cutoff = 0;
 
