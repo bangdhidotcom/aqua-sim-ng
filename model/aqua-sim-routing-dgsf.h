@@ -17,7 +17,7 @@
  *
  * Author: UWSN-B-01 Research Team
  *
- * DESIGN: Depth-Adaptive Sector-Forwarding (GDSF)
+ * DESIGN: Depth-Adaptive Sector-Forwarding (DGSF)
  *
  *   NORMAL MODE = Pure DBR forwarding (depth-gradient, shallower-only check,
  *                 working duplicate detection via pktId packet cache).
@@ -30,8 +30,8 @@
  *   BEACONS     = Periodic on-demand (StartBeacons). Updates neighbour cache.
  */
 
-#ifndef AQUA_SIM_ROUTING_GDSF_H
-#define AQUA_SIM_ROUTING_GDSF_H
+#ifndef AQUA_SIM_ROUTING_DGSF_H
+#define AQUA_SIM_ROUTING_DGSF_H
 
 #include "aqua-sim-routing.h"
 #include "aqua-sim-address.h"
@@ -49,7 +49,7 @@ namespace ns3 {
 
 /**
  * \ingroup aqua-sim-ng
- * \brief GDSF Header
+ * \brief DGSF Header
  *
  * Serialized size: 57 bytes (56 bytes from v1 + 1 byte voidClass)
  * Field order (fixed-point x1000, Z biased by +10000):
@@ -60,10 +60,10 @@ namespace ns3 {
  *   hopCount (u8), pktType (u8),
  *   voidClass (u8)  <-- NEW, written LAST
  */
-class GDSFHeader : public Header {
+class DGSFHeader : public Header {
 public:
-  GDSFHeader();
-  ~GDSFHeader() override;
+  DGSFHeader();
+  ~DGSFHeader() override;
 
   enum PktType { DATA = 0, BEACON = 1, FALLBACK = 2 };
 
@@ -107,7 +107,7 @@ public:
   uint8_t GetRecoveryHops() const;
 
   /** The single node designated to carry this hop in normal mode. Carried in the
-   *  GDSF header and NOT in AquaSimHeader::NextHop, because AquaSimNetDevice::SendUp
+   *  DGSF header and NOT in AquaSimHeader::NextHop, because AquaSimNetDevice::SendUp
    *  overwrites NextHop with the broadcast address before the routing layer sees
    *  the frame -- anything stored there is lost on arrival. */
   void SetNextHop(uint16_t addr);
@@ -164,7 +164,7 @@ struct VoidParams {
 
 /**
  * \ingroup aqua-sim-ng
- * \brief Depth-Adaptive Sector-Forwarding (GDSF) routing protocol.
+ * \brief Depth-Adaptive Sector-Forwarding (DGSF) routing protocol.
  *
  * Public API used by harness:
  *   SetTargetPos/GetTargetPos, SetDeltaDepth/GetDeltaDepth,
@@ -174,10 +174,10 @@ struct VoidParams {
  *   GetFallbackActivatedCount, AddNeighbor, StartBeacons,
  *   AssignStreams, Recv, DoDispose, static GetTypeId.
  */
-class AquaSimGDSF : public AquaSimRouting {
+class AquaSimDGSF : public AquaSimRouting {
 public:
-  AquaSimGDSF();
-  ~AquaSimGDSF() override;
+  AquaSimDGSF();
+  ~AquaSimDGSF() override;
 
   static TypeId GetTypeId();
   int64_t AssignStreams(int64_t stream) override;
@@ -234,7 +234,7 @@ protected:
 
   /** NORMAL-MODE next-hop selection: ONE forwarder, drawn probabilistically from
    *  the fresh shallower candidates, preferring those inside the sink-facing
-   *  sector. This is what "sector-based forwarding" means in GDSF: the sector is
+   *  sector. This is what "sector-based forwarding" means in DGSF: the sector is
    *  the candidate set, and the draw is the multi-candidate choice -- not a
    *  broadcast with a priority list.
    *  @param prevHop   address the packet came from (never re-selected)
@@ -321,39 +321,39 @@ private:
   Ptr<UniformRandomVariable> m_rand;
 
   // === DBR-compatible constants (normal mode identical to DBR) ===
-  static constexpr double GDSF_MAX_DELAY       = 0.2;    // maximal propagation delay per hop (s)
-  static constexpr double GDSF_MIN_BACKOFF     = 0.0;    // minimal backoff time (s)
-  static constexpr double GDSF_MAX_RANGE       = 100.0;  // max range for depth normalization (m)
-  static constexpr double GDSF_JITTER          = 0.005;  // tie-break jitter; must stay
+  static constexpr double DGSF_MAX_DELAY       = 0.2;    // maximal propagation delay per hop (s)
+  static constexpr double DGSF_MIN_BACKOFF     = 0.0;    // minimal backoff time (s)
+  static constexpr double DGSF_MAX_RANGE       = 100.0;  // max range for depth normalization (m)
+  static constexpr double DGSF_JITTER          = 0.005;  // tie-break jitter; must stay
                                                           // well below the depth-gradient
                                                           // spacing or it destroys the
                                                           // DBR holding-time ordering (s)
-  static constexpr double GDSF_BACKUP_OFFSET   = 0.6;    // extra hold for the backup copy (s)
-  static constexpr double GDSF_SECTOR_PENALTY  = 0.05;   // hold added outside the
+  static constexpr double DGSF_BACKUP_OFFSET   = 0.6;    // extra hold for the backup copy (s)
+  static constexpr double DGSF_SECTOR_PENALTY  = 0.05;   // hold added outside the
                                                           // sink-facing sector. Must stay
-                                                          // below GDSF_BACKUP_OFFSET so an
+                                                          // below DGSF_BACKUP_OFFSET so an
                                                           // in-sector candidate that lost the
                                                           // draw still goes before an
                                                           // out-of-sector one that won it.
-  static constexpr double GDSF_DEPTH_THRESH    = 0.0;    // must be strictly shallower
-  static constexpr double GDSF_DETECT_HALFANGLE = 60.0; // void-detection wedge half angle (deg)
-  static constexpr double GDSF_PROGRESS_EPS     = 5.0;  // min sink-progress to count as forwarder (m)
-  static constexpr double GDSF_PROGRESS_MARGIN  = 20.0; // Ide 1: 3D greedy margin (m)
+  static constexpr double DGSF_DEPTH_THRESH    = 0.0;    // must be strictly shallower
+  static constexpr double DGSF_DETECT_HALFANGLE = 60.0; // void-detection wedge half angle (deg)
+  static constexpr double DGSF_PROGRESS_EPS     = 5.0;  // min sink-progress to count as forwarder (m)
+  static constexpr double DGSF_PROGRESS_MARGIN  = 20.0; // Ide 1: 3D greedy margin (m)
   static constexpr double Z_BIAS               = 10000.0; // Z-coordinate serialization bias
-  static constexpr uint8_t GDSF_RECOVERY_HOPS  = 3;      // recovery budget, DBR's DBR_MAX_HOPS
+  static constexpr uint8_t DGSF_RECOVERY_HOPS  = 3;      // recovery budget, DBR's DBR_MAX_HOPS
   // A void needs witnesses. "No shallower neighbour" in a patch with 1-2 neighbours is
   // just sparsity, and treating it as a void made recovery pay for nothing: measured
   // 18.2% fallback share on a NO_VOID sparse run. Requiring this many fresh neighbours
   // before declaring a void is what separates "surrounded by deeper nodes" (a real
   // void) from "nearly alone" (DBR drops those too).
-  static constexpr int GDSF_VOID_MIN_NEIGHBOURS = 3;
+  static constexpr int DGSF_VOID_MIN_NEIGHBOURS = 3;
   // Ceiling for the receiver holding time in fallback mode. The design puts T_hold
   // on position and residual energy: the outermost node (a way out of the void) and
   // the fullest battery transmit first. 0.2 s is one DBR-scale hop, enough to order
   // the candidates well before the 3-hop recovery budget expires.
-  static constexpr double GDSF_T_HOLD_MAX = 0.2;
+  static constexpr double DGSF_T_HOLD_MAX = 0.2;
 };
 
 }  // namespace ns3
 
-#endif /* AQUA_SIM_ROUTING_GDSF_H */
+#endif /* AQUA_SIM_ROUTING_DGSF_H */

@@ -210,7 +210,7 @@ double voidRadiusOverride = 0.0;    // 0 = follow voidType default (80/150)
   cmd.AddValue("areaY", "Area Y dimension", areaY);
   cmd.AddValue("areaZ", "Area Z dimension (depth)", areaZ);
   cmd.AddValue("simTime", "Simulation time (seconds)", simTime);
-  cmd.AddValue("protocol", "Routing protocol (DBR, EEDBR, VBF, VBVA, GDSF)", protocol);
+  cmd.AddValue("protocol", "Routing protocol (DBR, EEDBR, VBF, VBVA, DGSF)", protocol);
   cmd.AddValue("density", "Density (SPARSE, MEDIUM, DENSE)", density);
   cmd.AddValue("voidType", "Void type (NO_VOID, SMALL_VOID, LARGE_VOID)", voidType);
   cmd.AddValue("seed", "Random seed", seed);
@@ -218,10 +218,10 @@ double voidRadiusOverride = 0.0;    // 0 = follow voidType default (80/150)
   cmd.AddValue("dataRate", "Data rate (bps)", dataRate);
   cmd.AddValue("packetSize", "Packet size (bytes)", packetSize);
   cmd.AddValue("vbfWidth", "VBF/VBVA pipe width (m)", vbfWidth);
-  cmd.AddValue("pNormal", "GDSF normal-mode forward probability (ablation)", pNormal);
-  cmd.AddValue("noFallback", "GDSF: disable void detection + fallback (ablation)",
+  cmd.AddValue("pNormal", "DGSF normal-mode forward probability (ablation)", pNormal);
+  cmd.AddValue("noFallback", "DGSF: disable void detection + fallback (ablation)",
                noFallback);
-  cmd.AddValue("transRange", "PHY + GDSF transmission range (m)", transRange);
+  cmd.AddValue("transRange", "PHY + DGSF transmission range (m)", transRange);
   cmd.AddValue("voidRadius", "Void radius override (m); 0 = voidType default", voidRadiusOverride);
   cmd.Parse(argc, argv);
 
@@ -235,7 +235,7 @@ double voidRadiusOverride = 0.0;    // 0 = follow voidType default (80/150)
     {"EEDBR", "ns3::AquaSimEEDBR"},
     {"VBF", "ns3::AquaSimVBF"},
     {"VBVA", "ns3::AquaSimVBVA"},
-    {"GDSF", "ns3::AquaSimGDSF"}
+    {"DGSF", "ns3::AquaSimDGSF"}
   };
 
   if (protocolMap.find(protocol) == protocolMap.end()) {
@@ -316,9 +316,9 @@ double voidRadiusOverride = 0.0;    // 0 = follow voidType default (80/150)
   asHelper.SetEnergyModel("ns3::AquaSimEnergyModel");
 
   // Protocol-specific parameters.
-  // Final comparator set: DBR, VBF, VBVA, EEDBR (baselines) + GDSF (proposed).
+  // Final comparator set: DBR, VBF, VBVA, EEDBR (baselines) + DGSF (proposed).
   // Anything else was removed from the build so the experiment cannot drift.
-  if (protocol == "GDSF") {
+  if (protocol == "DGSF") {
     asHelper.SetRouting(protocolClass, "TargetPos", VectorValue(topo.sinks[0].position),
                         "ForwardProbabilityNormal", DoubleValue(pNormal),
                         "EnableFallback", BooleanValue(!noFallback),
@@ -358,7 +358,7 @@ double voidRadiusOverride = 0.0;    // 0 = follow voidType default (80/150)
 
   // NOTE: no oracle is injected here. Protocols must discover the void from
   // neighbour information only (previously InVoidCondition was pushed into
-  // every GDSF instance, which is a ground-truth leak).
+  // every DGSF instance, which is a ground-truth leak).
 
   // Install mobility (static)
   mobility.SetPositionAllocator(positions);
@@ -367,7 +367,7 @@ double voidRadiusOverride = 0.0;    // 0 = follow voidType default (80/150)
   mobility.Install(sinkNodes);
 
   // === SET CORRECT TargetPos PER NODE (nearest sink) ===
-  if (protocol == "GDSF" || protocol == "VBF") {
+  if (protocol == "DGSF" || protocol == "VBF") {
     for (int i = 0; i < numSources + numRelays; ++i) {
       Ptr<AquaSimNetDevice> dev = DynamicCast<AquaSimNetDevice>(devices.Get(i));
       if (!dev || !dev->GetRouting()) continue;
@@ -383,8 +383,8 @@ double voidRadiusOverride = 0.0;    // 0 = follow voidType default (80/150)
                         pow(nodePos.z - topo.sinks[si].position.z, 2));
         if (d < bestDist) { bestDist = d; bestSink = topo.sinks[si].position; }
       }
-      if (protocol == "GDSF") {
-        Ptr<AquaSimGDSF> r = DynamicCast<AquaSimGDSF>(dev->GetRouting());
+      if (protocol == "DGSF") {
+        Ptr<AquaSimDGSF> r = DynamicCast<AquaSimDGSF>(dev->GetRouting());
         if (r) r->SetTargetPos(bestSink);
       } else {
         Ptr<AquaSimVBF> r = DynamicCast<AquaSimVBF>(dev->GetRouting());
@@ -414,7 +414,7 @@ double voidRadiusOverride = 0.0;    // 0 = follow voidType default (80/150)
   apps.Stop(Seconds(simTime));
 
   // Start neighbour discovery for EVERY protocol, through the base-class
-  // virtual. Previously only GDSF was started, so the other protocols had an
+  // virtual. Previously only DGSF was started, so the other protocols had an
   // empty neighbour table and silently delivered 0 packets.
   for (uint32_t i = 0; i < devices.GetN(); ++i) {
     Ptr<AquaSimNetDevice> dev = DynamicCast<AquaSimNetDevice>(devices.Get(i));
