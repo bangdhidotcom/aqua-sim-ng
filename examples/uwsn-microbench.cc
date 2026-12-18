@@ -99,7 +99,8 @@ class BenchTopologyGenerator {
 public:
   static Topology Generate(int numSources, int numRelays, int numSinks,
                            double areaX, double areaY, double areaZ,
-                           VoidTypeEnum voidType, int seed) {
+                           VoidTypeEnum voidType, int seed,
+                           double voidRadiusOverride) {
     Topology topo;
     Ptr<UniformRandomVariable> rv = CreateObject<UniformRandomVariable>();
     rv->SetStream(seed);
@@ -111,6 +112,7 @@ public:
 
     if (voidType == SMALL_VOID) voidRadius = 80.0;
     else if (voidType == LARGE_VOID) voidRadius = 150.0;
+    if (voidRadiusOverride > 0.0 && voidType != NO_VOID) voidRadius = voidRadiusOverride;
 
     // Void centre sits between the sources (far y) and the sink (near y), not on
     // top of either.
@@ -196,6 +198,8 @@ int main(int argc, char *argv[]) {
   double vbfWidth = 100.0;  // upstream VBF/VBVA default (m)
 double pNormal = 0.7;
 bool noFallback = false;
+double transRange = 250.0;          // generalization sweep
+double voidRadiusOverride = 0.0;    // 0 = follow voidType default (80/150)
 
   // Parse command line
   CommandLine cmd(__FILE__);
@@ -217,6 +221,8 @@ bool noFallback = false;
   cmd.AddValue("pNormal", "DASF normal-mode forward probability (ablation)", pNormal);
   cmd.AddValue("noFallback", "DASF: disable void detection + fallback (ablation)",
                noFallback);
+  cmd.AddValue("transRange", "PHY + DASF transmission range (m)", transRange);
+  cmd.AddValue("voidRadius", "Void radius override (m); 0 = voidType default", voidRadiusOverride);
   cmd.Parse(argc, argv);
 
   // Adjust density
@@ -249,6 +255,10 @@ bool noFallback = false;
     return 1;
   }
 
+  double effectiveVoidRadius = (voidRadiusOverride > 0.0 && voidType != "NO_VOID")
+                                 ? voidRadiusOverride
+                                 : (voidType == "SMALL_VOID" ? 80.0 : (voidType == "LARGE_VOID" ? 150.0 : 0.0));
+
   // Enable logging (WARN only: stdout/stderr must stay clean for the runner)
   LogComponentEnable("UWSNMicroBench", LOG_LEVEL_WARN);
 
@@ -258,7 +268,8 @@ bool noFallback = false;
 
   // Generate topology
   Topology topo = BenchTopologyGenerator::Generate(numSources, numRelays, numSinks,
-                                                   areaX, areaY, areaZ, voidEnum, seed);
+                                                   areaX, areaY, areaZ, voidEnum, seed,
+                                                   voidRadiusOverride);
 
   // Create nodes
   NodeContainer allNodes;
@@ -310,7 +321,8 @@ bool noFallback = false;
   if (protocol == "DASF") {
     asHelper.SetRouting(protocolClass, "TargetPos", VectorValue(topo.sinks[0].position),
                         "ForwardProbabilityNormal", DoubleValue(pNormal),
-                        "EnableFallback", BooleanValue(!noFallback));
+                        "EnableFallback", BooleanValue(!noFallback),
+                         "TransmissionRange", DoubleValue(transRange));
   } else if (protocol == "VBF") {
     asHelper.SetRouting(protocolClass, "TargetPos", VectorValue(topo.sinks[0].position),
                         "Width", DoubleValue(vbfWidth));
@@ -331,7 +343,7 @@ bool noFallback = false;
     Ptr<AquaSimNetDevice> device = CreateObject<AquaSimNetDevice>();
     positions->Add(pos);
     devices.Add(asHelper.Create(nc.Get(idx), device));
-    device->GetPhy()->SetTransRange(250.0);
+    device->GetPhy()->SetTransRange(transRange);
     return device;
   };
 
@@ -509,7 +521,7 @@ bool noFallback = false;
   jsonFile << "    \"protocol\": \"" << protocol << "\",\n";
   jsonFile << "    \"density\": \"" << density << "\",\n";
   jsonFile << "    \"voidType\": \"" << voidType << "\",\n";
-  jsonFile << "    \"voidRadiusM\": " << (voidType == "SMALL_VOID" ? 80.0 : (voidType == "LARGE_VOID" ? 150.0 : 0.0)) << ",\n";
+  jsonFile << "    \"voidRadiusM\": " << effectiveVoidRadius << ",\n";
   jsonFile << "    \"seed\": " << seed << ",\n";
   jsonFile << "    \"simTime\": " << simTime << ",\n";
   jsonFile << "    \"dataRateBps\": " << dataRate << ",\n";
@@ -520,7 +532,7 @@ bool noFallback = false;
   jsonFile << "    \"numSources\": " << numSources << ",\n";
   jsonFile << "    \"numRelays\": " << numRelays << ",\n";
   jsonFile << "    \"numSinks\": " << numSinks << ",\n";
-  jsonFile << "    \"transmissionRangeM\": 250.0\n";
+  jsonFile << "    \"transmissionRangeM\": " << transRange << "\n";
   jsonFile << "  },\n";
   jsonFile << "  \"metrics\": {\n";
   jsonFile << "    \"generated\": " << generated << ",\n";
