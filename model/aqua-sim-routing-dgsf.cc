@@ -17,7 +17,7 @@
  *
  * Author: UWSN-B-01 Research Team
  *
- * DESIGN: Depth-Adaptive Sector-Forwarding (DASF)
+ * DESIGN: Depth-Adaptive Sector-Forwarding (GDSF)
  *
  *   NORMAL MODE = Pure DBR forwarding (depth-gradient, shallower-only check,
  *                 working duplicate detection via pktId packet cache).
@@ -30,7 +30,7 @@
  *   BEACONS     = Periodic on-demand (StartBeacons). Updates neighbour cache.
  */
 
-#include "aqua-sim-routing-dasf.h"
+#include "aqua-sim-routing-dgsf.h"
 #include "aqua-sim-header.h"
 #include "aqua-sim-header-routing.h"
 #include "aqua-sim-pt-tag.h"
@@ -50,18 +50,18 @@
 
 using namespace ns3;
 
-NS_LOG_COMPONENT_DEFINE("AquaSimDASF");
-NS_OBJECT_ENSURE_REGISTERED(AquaSimDASF);
+NS_LOG_COMPONENT_DEFINE("AquaSimGDSF");
+NS_OBJECT_ENSURE_REGISTERED(AquaSimGDSF);
 
 // Serialization bias so that negative Z (below the surface) survives the
 // uint32 fixed-point encoding. Same trick as aqua-sim-routing-hhvbf.cc.
 static constexpr double Z_BIAS = 10000.0;
 
 // ============================================================================
-// DASFHeader Implementation
+// GDSFHeader Implementation
 // ============================================================================
 
-DASFHeader::DASFHeader()
+GDSFHeader::GDSFHeader()
     : m_srcPos(Vector(0, 0, 0)),
       m_targetPos(Vector(0, 0, 0)),
       m_fwdPos(Vector(0, 0, 0)),
@@ -77,49 +77,49 @@ DASFHeader::DASFHeader()
       m_recoveryHops(0),
       m_nextHop(0) {}
 
-DASFHeader::~DASFHeader() {}
+GDSFHeader::~GDSFHeader() {}
 
 // --- Position fields ---
-void DASFHeader::SetSrcPos(Vector pos)              { m_srcPos = pos; }
-Vector DASFHeader::GetSrcPos() const                { return m_srcPos; }
-void DASFHeader::SetTargetPos(Vector pos)           { m_targetPos = pos; }
-Vector DASFHeader::GetTargetPos() const             { return m_targetPos; }
-void DASFHeader::SetFwdPos(Vector pos)              { m_fwdPos = pos; }
-Vector DASFHeader::GetFwdPos() const                { return m_fwdPos; }
+void GDSFHeader::SetSrcPos(Vector pos)              { m_srcPos = pos; }
+Vector GDSFHeader::GetSrcPos() const                { return m_srcPos; }
+void GDSFHeader::SetTargetPos(Vector pos)           { m_targetPos = pos; }
+Vector GDSFHeader::GetTargetPos() const             { return m_targetPos; }
+void GDSFHeader::SetFwdPos(Vector pos)              { m_fwdPos = pos; }
+Vector GDSFHeader::GetFwdPos() const                { return m_fwdPos; }
 
 // --- Depth & range fields ---
-void DASFHeader::SetSenderDepth(double depth)       { m_senderDepth = depth; }
-double DASFHeader::GetSenderDepth() const           { return m_senderDepth; }
-void DASFHeader::SetDeltaDepth(double delta)        { m_deltaDepth = delta; }
-double DASFHeader::GetDeltaDepth() const            { return m_deltaDepth; }
+void GDSFHeader::SetSenderDepth(double depth)       { m_senderDepth = depth; }
+double GDSFHeader::GetSenderDepth() const           { return m_senderDepth; }
+void GDSFHeader::SetDeltaDepth(double delta)        { m_deltaDepth = delta; }
+double GDSFHeader::GetDeltaDepth() const            { return m_deltaDepth; }
 
 // --- Mode flags ---
-void DASFHeader::SetFallbackMode(bool mode)         { m_fallbackMode = mode; }
-bool DASFHeader::GetFallbackMode() const            { return m_fallbackMode; }
-void DASFHeader::SetVoidDetected(bool detected)     { m_voidDetected = detected; }
-bool DASFHeader::GetVoidDetected() const            { return m_voidDetected; }
+void GDSFHeader::SetFallbackMode(bool mode)         { m_fallbackMode = mode; }
+bool GDSFHeader::GetFallbackMode() const            { return m_fallbackMode; }
+void GDSFHeader::SetVoidDetected(bool detected)     { m_voidDetected = detected; }
+bool GDSFHeader::GetVoidDetected() const            { return m_voidDetected; }
 
 // --- Void class (0..4) ---
-void DASFHeader::SetVoidClass(uint8_t cls)          { m_voidClass = cls; }
-uint8_t DASFHeader::GetVoidClass() const            { return m_voidClass; }
+void GDSFHeader::SetVoidClass(uint8_t cls)          { m_voidClass = cls; }
+uint8_t GDSFHeader::GetVoidClass() const            { return m_voidClass; }
 
 // --- Identification ---
-void DASFHeader::SetSeqNum(uint32_t seq)            { m_seqNum = seq; }
-uint32_t DASFHeader::GetSeqNum() const              { return m_seqNum; }
-void DASFHeader::SetPktId(uint32_t id)              { m_pktId = id; }
-uint32_t DASFHeader::GetPktId() const               { return m_pktId; }
-void DASFHeader::SetHopCount(uint8_t hops)          { m_hopCount = hops; }
-uint8_t DASFHeader::GetHopCount() const             { return m_hopCount; }
-void DASFHeader::SetPktType(PktType type)           { m_pktType = type; }
-DASFHeader::PktType DASFHeader::GetPktType() const  { return m_pktType; }
-void DASFHeader::SetRecoveryHops(uint8_t hops)      { m_recoveryHops = hops; }
-uint8_t DASFHeader::GetRecoveryHops() const         { return m_recoveryHops; }
-void DASFHeader::SetNextHop(uint16_t addr)          { m_nextHop = addr; }
-uint16_t DASFHeader::GetNextHop() const             { return m_nextHop; }
+void GDSFHeader::SetSeqNum(uint32_t seq)            { m_seqNum = seq; }
+uint32_t GDSFHeader::GetSeqNum() const              { return m_seqNum; }
+void GDSFHeader::SetPktId(uint32_t id)              { m_pktId = id; }
+uint32_t GDSFHeader::GetPktId() const               { return m_pktId; }
+void GDSFHeader::SetHopCount(uint8_t hops)          { m_hopCount = hops; }
+uint8_t GDSFHeader::GetHopCount() const             { return m_hopCount; }
+void GDSFHeader::SetPktType(PktType type)           { m_pktType = type; }
+GDSFHeader::PktType GDSFHeader::GetPktType() const  { return m_pktType; }
+void GDSFHeader::SetRecoveryHops(uint8_t hops)      { m_recoveryHops = hops; }
+uint8_t GDSFHeader::GetRecoveryHops() const         { return m_recoveryHops; }
+void GDSFHeader::SetNextHop(uint16_t addr)          { m_nextHop = addr; }
+uint16_t GDSFHeader::GetNextHop() const             { return m_nextHop; }
 
 
 // Header interface
-uint32_t DASFHeader::GetSerializedSize() const {
+uint32_t GDSFHeader::GetSerializedSize() const {
   // 9 * u32 (3 positions × 3 coords) + 2 * u32 (senderDepth, deltaDepth)
   // + 2 * u8 (fallbackMode, voidDetected) + 2 * u32 (seqNum, pktId)
   // + u8 (hopCount) + u8 (pktType) + u8 (voidClass) + u8 (recoveryHops)
@@ -135,7 +135,7 @@ uint32_t DASFHeader::GetSerializedSize() const {
        + sizeof(uint16_t);
 }
 
-void DASFHeader::Serialize(Buffer::Iterator start) const {
+void GDSFHeader::Serialize(Buffer::Iterator start) const {
   Buffer::Iterator i = start;
   // X,Y: scale x1000  |  Z: add Z_BIAS then scale x1000
   i.WriteU32(static_cast<uint32_t>(m_srcPos.x     * 1000.0 + 0.5));
@@ -160,7 +160,7 @@ void DASFHeader::Serialize(Buffer::Iterator start) const {
   i.WriteU16(m_nextHop);
 }
 
-uint32_t DASFHeader::Deserialize(Buffer::Iterator start) {
+uint32_t GDSFHeader::Deserialize(Buffer::Iterator start) {
   Buffer::Iterator i = start;
   m_srcPos.x    = i.ReadU32() / 1000.0;
   m_srcPos.y    = i.ReadU32() / 1000.0;
@@ -185,8 +185,8 @@ uint32_t DASFHeader::Deserialize(Buffer::Iterator start) {
   return GetSerializedSize();
 }
 
-void DASFHeader::Print(std::ostream& os) const {
-  os << "DASF[src=(" << m_srcPos.x << "," << m_srcPos.y << "," << m_srcPos.z
+void GDSFHeader::Print(std::ostream& os) const {
+  os << "GDSF[src=(" << m_srcPos.x << "," << m_srcPos.y << "," << m_srcPos.z
      << ") tgt=(" << m_targetPos.x << "," << m_targetPos.y << "," << m_targetPos.z
      << ") fwd=(" << m_fwdPos.x << "," << m_fwdPos.y << "," << m_fwdPos.z
      << ") depth=" << m_senderDepth
@@ -197,165 +197,165 @@ void DASFHeader::Print(std::ostream& os) const {
      << " type=" << static_cast<uint32_t>(m_pktType) << "]";
 }
 
-TypeId DASFHeader::GetInstanceTypeId() const { return GetTypeId(); }
+TypeId GDSFHeader::GetInstanceTypeId() const { return GetTypeId(); }
 
-TypeId DASFHeader::GetTypeId() {
-  static TypeId tid = TypeId("ns3::DASFHeader")
+TypeId GDSFHeader::GetTypeId() {
+  static TypeId tid = TypeId("ns3::GDSFHeader")
     .SetParent<Header>()
-    .AddConstructor<DASFHeader>();
+    .AddConstructor<GDSFHeader>();
   return tid;
 }
 
 // ============================================================================
-// AquaSimDASF Implementation
+// AquaSimGDSF Implementation
 // ============================================================================
 
-TypeId AquaSimDASF::GetTypeId() {
-  static TypeId tid = TypeId("ns3::AquaSimDASF")
+TypeId AquaSimGDSF::GetTypeId() {
+  static TypeId tid = TypeId("ns3::AquaSimGDSF")
     .SetParent<AquaSimRouting>()
     .SetGroupName("AquaSimNG")
-    .AddConstructor<AquaSimDASF>()
+    .AddConstructor<AquaSimGDSF>()
     // Core attributes
     .AddAttribute("BeaconInterval",
                   "Periodic beacon interval in seconds",
                   DoubleValue(10.0),
-                  MakeDoubleAccessor(&AquaSimDASF::m_beaconInterval),
+                  MakeDoubleAccessor(&AquaSimGDSF::m_beaconInterval),
                   MakeDoubleChecker<double>())
     .AddAttribute("NeighborTimeout",
                   "Time after which a neighbour entry is considered stale (seconds)",
                   DoubleValue(30.0),
-                  MakeDoubleAccessor(&AquaSimDASF::m_neighborTimeout),
+                  MakeDoubleAccessor(&AquaSimGDSF::m_neighborTimeout),
                   MakeDoubleChecker<double>())
     .AddAttribute("TransmissionRange",
                   "Communication range in meters",
                   DoubleValue(250.0),
-                  MakeDoubleAccessor(&AquaSimDASF::m_transmissionRange),
+                  MakeDoubleAccessor(&AquaSimGDSF::m_transmissionRange),
                   MakeDoubleChecker<double>())
     .AddAttribute("MinResidualEnergy",
                   "Minimum residual energy (Joules) required to forward",
                   DoubleValue(1.0),
-                  MakeDoubleAccessor(&AquaSimDASF::m_minResidualEnergy),
+                  MakeDoubleAccessor(&AquaSimGDSF::m_minResidualEnergy),
                   MakeDoubleChecker<double>())
     .AddAttribute("TargetPos",
                   "Sink/target position",
                   Vector3DValue(Vector(0, 0, 0)),
-                  MakeVector3DAccessor(&AquaSimDASF::m_targetPos),
+                  MakeVector3DAccessor(&AquaSimGDSF::m_targetPos),
                   MakeVector3DChecker())
     // Legacy attributes (kept for API compatibility; not used by decisions)
     .AddAttribute("DeltaDepth",
                   "Legacy fallback broadcast radius (unused by decisions)",
                   DoubleValue(20.0),
-                  MakeDoubleAccessor(&AquaSimDASF::m_deltaDepth),
+                  MakeDoubleAccessor(&AquaSimGDSF::m_deltaDepth),
                   MakeDoubleChecker<double>())
     .AddAttribute("VoidRadiusThreshold",
                   "Legacy void size classification threshold (unused)",
                   DoubleValue(300.0),
-                  MakeDoubleAccessor(&AquaSimDASF::m_voidRadiusThreshold),
+                  MakeDoubleAccessor(&AquaSimGDSF::m_voidRadiusThreshold),
                   MakeDoubleChecker<double>())
     .AddAttribute("InVoidCondition",
                   "Legacy flag for void condition (deprecated, never affects routing)",
                   BooleanValue(false),
-                  MakeBooleanAccessor(&AquaSimDASF::m_inVoidCondition),
+                  MakeBooleanAccessor(&AquaSimGDSF::m_inVoidCondition),
                   MakeBooleanChecker())
     // Per-void-class sector half-angles (degrees)
     .AddAttribute("SectorHalfAngleSmall",
                   "Half sector angle for SMALL void (degrees)",
                   DoubleValue(22.5),
-                  MakeDoubleAccessor(&AquaSimDASF::m_sectorHalfAngleSmall),
+                  MakeDoubleAccessor(&AquaSimGDSF::m_sectorHalfAngleSmall),
                   MakeDoubleChecker<double>())
     .AddAttribute("SectorHalfAngleMedium",
                   "Half sector angle for MEDIUM void (degrees)",
                   DoubleValue(22.5),
-                  MakeDoubleAccessor(&AquaSimDASF::m_sectorHalfAngleMedium),
+                  MakeDoubleAccessor(&AquaSimGDSF::m_sectorHalfAngleMedium),
                   MakeDoubleChecker<double>())
     .AddAttribute("SectorHalfAngleLarge",
                   "Half sector angle for LARGE void (degrees)",
                   DoubleValue(30.0),
-                  MakeDoubleAccessor(&AquaSimDASF::m_sectorHalfAngleLarge),
+                  MakeDoubleAccessor(&AquaSimGDSF::m_sectorHalfAngleLarge),
                   MakeDoubleChecker<double>())
     .AddAttribute("SectorHalfAngleCritical",
                   "Half sector angle for CRITICAL void (degrees)",
                   DoubleValue(30.0),
-                  MakeDoubleAccessor(&AquaSimDASF::m_sectorHalfAngleCritical),
+                  MakeDoubleAccessor(&AquaSimGDSF::m_sectorHalfAngleCritical),
                   MakeDoubleChecker<double>())
     // Forward probability: base value for normal mode (naskah 2.6) + per-class
     .AddAttribute("ForwardProbabilityNormal",
                   "Forward probability in normal mode (base value, naskah 2.6)",
                   DoubleValue(0.7),
-                  MakeDoubleAccessor(&AquaSimDASF::m_forwardProbNormal),
+                  MakeDoubleAccessor(&AquaSimGDSF::m_forwardProbNormal),
                   MakeDoubleChecker<double>())
     .AddAttribute("ForwardProbabilitySmall",
                   "Forward probability for SMALL void",
                   DoubleValue(0.8),
-                  MakeDoubleAccessor(&AquaSimDASF::m_forwardProbSmall),
+                  MakeDoubleAccessor(&AquaSimGDSF::m_forwardProbSmall),
                   MakeDoubleChecker<double>())
     .AddAttribute("ForwardProbabilityMedium",
                   "Forward probability for MEDIUM void",
                   DoubleValue(0.6),
-                  MakeDoubleAccessor(&AquaSimDASF::m_forwardProbMedium),
+                  MakeDoubleAccessor(&AquaSimGDSF::m_forwardProbMedium),
                   MakeDoubleChecker<double>())
     .AddAttribute("ForwardProbabilityLarge",
                   "Forward probability for LARGE void",
                   DoubleValue(0.4),
-                  MakeDoubleAccessor(&AquaSimDASF::m_forwardProbLarge),
+                  MakeDoubleAccessor(&AquaSimGDSF::m_forwardProbLarge),
                   MakeDoubleChecker<double>())
     .AddAttribute("ForwardProbabilityCritical",
                   "Forward probability for CRITICAL void",
                   DoubleValue(0.4),
-                  MakeDoubleAccessor(&AquaSimDASF::m_forwardProbCritical),
+                  MakeDoubleAccessor(&AquaSimGDSF::m_forwardProbCritical),
                   MakeDoubleChecker<double>())
     // Per-void-class depth margins (meters)
     .AddAttribute("DepthMarginSmall",
                   "Depth margin for SMALL void (m)",
                   DoubleValue(5.0),
-                  MakeDoubleAccessor(&AquaSimDASF::m_depthMarginSmall),
+                  MakeDoubleAccessor(&AquaSimGDSF::m_depthMarginSmall),
                   MakeDoubleChecker<double>())
     .AddAttribute("DepthMarginMedium",
                   "Depth margin for MEDIUM void (m)",
                   DoubleValue(10.0),
-                  MakeDoubleAccessor(&AquaSimDASF::m_depthMarginMedium),
+                  MakeDoubleAccessor(&AquaSimGDSF::m_depthMarginMedium),
                   MakeDoubleChecker<double>())
     .AddAttribute("DepthMarginLarge",
                   "Depth margin for LARGE void (m)",
                   DoubleValue(15.0),
-                  MakeDoubleAccessor(&AquaSimDASF::m_depthMarginLarge),
+                  MakeDoubleAccessor(&AquaSimGDSF::m_depthMarginLarge),
                   MakeDoubleChecker<double>())
     .AddAttribute("DepthMarginCritical",
                   "Depth margin for CRITICAL void (m)",
                   DoubleValue(15.0),
-                  MakeDoubleAccessor(&AquaSimDASF::m_depthMarginCritical),
+                  MakeDoubleAccessor(&AquaSimGDSF::m_depthMarginCritical),
                   MakeDoubleChecker<double>())
     // Per-void-class fallback depth windows (meters)
     .AddAttribute("FallbackDepthWindowSmall",
                   "Fallback depth window for SMALL void (m)",
                   DoubleValue(20.0),
-                  MakeDoubleAccessor(&AquaSimDASF::m_fallbackDepthWindowSmall),
+                  MakeDoubleAccessor(&AquaSimGDSF::m_fallbackDepthWindowSmall),
                   MakeDoubleChecker<double>())
     .AddAttribute("FallbackDepthWindowMedium",
                   "Fallback depth window for MEDIUM void (m)",
                   DoubleValue(50.0),
-                  MakeDoubleAccessor(&AquaSimDASF::m_fallbackDepthWindowMedium),
+                  MakeDoubleAccessor(&AquaSimGDSF::m_fallbackDepthWindowMedium),
                   MakeDoubleChecker<double>())
     .AddAttribute("FallbackDepthWindowLarge",
                   "Fallback depth window for LARGE void (m)",
                   DoubleValue(100.0),
-                  MakeDoubleAccessor(&AquaSimDASF::m_fallbackDepthWindowLarge),
+                  MakeDoubleAccessor(&AquaSimGDSF::m_fallbackDepthWindowLarge),
                   MakeDoubleChecker<double>())
     .AddAttribute("FallbackDepthWindowCritical",
                   "Fallback depth window for CRITICAL void (m)",
                   DoubleValue(100.0),
-                  MakeDoubleAccessor(&AquaSimDASF::m_fallbackDepthWindowCritical),
+                  MakeDoubleAccessor(&AquaSimGDSF::m_fallbackDepthWindowCritical),
                   MakeDoubleChecker<double>())
     // Ablation switch, not a tuning knob: OFF = pure DBR-shaped greedy.
     .AddAttribute("EnableFallback",
                   "Enable dual-level void detection and fallback recovery (ablation)",
                   BooleanValue(true),
-                  MakeBooleanAccessor(&AquaSimDASF::m_enableFallback),
+                  MakeBooleanAccessor(&AquaSimGDSF::m_enableFallback),
                   MakeBooleanChecker());
   return tid;
 }
 
-AquaSimDASF::AquaSimDASF()
+AquaSimGDSF::AquaSimGDSF()
     : m_beaconInterval(10.0),
       m_neighborTimeout(30.0),
       m_transmissionRange(250.0),
@@ -390,9 +390,9 @@ AquaSimDASF::AquaSimDASF()
   m_rand->SetStream(0);
 }
 
-AquaSimDASF::~AquaSimDASF() { NS_LOG_FUNCTION(this); }
+AquaSimGDSF::~AquaSimGDSF() { NS_LOG_FUNCTION(this); }
 
-int64_t AquaSimDASF::AssignStreams(int64_t stream) {
+int64_t AquaSimGDSF::AssignStreams(int64_t stream) {
   m_rand->SetStream(stream);
   return 1;
 }
@@ -401,21 +401,21 @@ int64_t AquaSimDASF::AssignStreams(int64_t stream) {
 // CORE: Recv — Entry Point
 // ============================================================================
 
-bool AquaSimDASF::Recv(Ptr<Packet> packet, const Address& dest,
+bool AquaSimGDSF::Recv(Ptr<Packet> packet, const Address& dest,
                        uint16_t protocolNumber) {
   NS_LOG_FUNCTION(this << packet << dest << protocolNumber);
 
   if (!m_device) {
-    NS_LOG_WARN("DASF: No net device, dropping packet");
+    NS_LOG_WARN("GDSF: No net device, dropping packet");
     return false;
   }
 
   // Strip headers
   AquaSimHeader ash;
-  DASFHeader dbrDafHeader;
+  GDSFHeader dgsfHeader;
   packet->RemoveHeader(ash);
-  if (packet->GetSize() >= dbrDafHeader.GetSerializedSize()) {
-    packet->PeekHeader(dbrDafHeader);
+  if (packet->GetSize() >= dgsfHeader.GetSerializedSize()) {
+    packet->PeekHeader(dgsfHeader);
   }
   packet->AddHeader(ash);  // restore for now
 
@@ -432,28 +432,28 @@ bool AquaSimDASF::Recv(Ptr<Packet> packet, const Address& dest,
   }
 
   // If we have a PT_DBR tag but it's not our own source, we're relaying.
-  // Guard the parse: a frame shorter than the DASF header cannot carry one, and
+  // Guard the parse: a frame shorter than the GDSF header cannot carry one, and
   // PeekHeader on it reads past the buffer end (ns-3 assertion, run aborts).
   packet->RemoveHeader(ash);
-  const bool hasDasfHeader = (packet->GetSize() >= dbrDafHeader.GetSerializedSize());
-  if (hasDasfHeader) {
-    packet->PeekHeader(dbrDafHeader);
+  const bool hasGdsfHeader = (packet->GetSize() >= dgsfHeader.GetSerializedSize());
+  if (hasGdsfHeader) {
+    packet->PeekHeader(dgsfHeader);
   }
   packet->AddHeader(ash);  // restore
 
-  if (!hasDasfHeader) {
+  if (!hasGdsfHeader) {
     // Not ours: beacons/frames from other protocols or a truncated copy.
     if (m_device->GetSinkStatus()) {
       SendUp(packet);
     }
-    NS_LOG_DEBUG("DASF: frame too short for a DASF header (" << packet->GetSize()
+    NS_LOG_DEBUG("GDSF: frame too short for a GDSF header (" << packet->GetSize()
                  << " B), ignored");
     return false;
   }
 
   // Delivery check: packet reached sink
   if (m_device->GetSinkStatus()) {
-    NS_LOG_INFO("DASF: Packet delivered to sink!");
+    NS_LOG_INFO("GDSF: Packet delivered to sink!");
     SendUp(packet);
     return true;
   }
@@ -461,26 +461,26 @@ bool AquaSimDASF::Recv(Ptr<Packet> packet, const Address& dest,
   // Self-loop prevention: drop if we are the source of this DATA packet
   AquaSimAddress src = ash.GetSAddr();
   AquaSimAddress myAddr = AquaSimAddress::ConvertFrom(GetNetDevice()->GetAddress());
-  if ((src == myAddr) && (dbrDafHeader.GetPktType() == DASFHeader::DATA)) {
-    NS_LOG_DEBUG("DASF: Dropping our own echo broadcast");
+  if ((src == myAddr) && (dgsfHeader.GetPktType() == GDSFHeader::DATA)) {
+    NS_LOG_DEBUG("GDSF: Dropping our own echo broadcast");
     return false;
   }
 
   // Dead loop detection
   if (IsDeadLoop(packet)) {
-    NS_LOG_DEBUG("DASF: Dead loop detected, dropping");
+    NS_LOG_DEBUG("GDSF: Dead loop detected, dropping");
     return false;
   }
 
   // Route to appropriate handler based on packet type
-  switch (dbrDafHeader.GetPktType()) {
-    case DASFHeader::DATA:
+  switch (dgsfHeader.GetPktType()) {
+    case GDSFHeader::DATA:
       ProcessDataPacket(packet);
       break;
-    case DASFHeader::BEACON:
+    case GDSFHeader::BEACON:
       ProcessBeacon(packet);
       break;
-    case DASFHeader::FALLBACK: {
+    case GDSFHeader::FALLBACK: {
       // Dual-mode contract (naskah 2.6): fallback is a temporary detour, but it is
       // the *packet* that holds the mode, not each relay. An earlier version
       // converted back to normal at any relay that happened to be shallower with a
@@ -494,7 +494,7 @@ bool AquaSimDASF::Recv(Ptr<Packet> packet, const Address& dest,
       break;
     }
     default:
-      NS_LOG_WARN("DASF: Unknown packet type");
+      NS_LOG_WARN("GDSF: Unknown packet type");
       return false;
   }
 
@@ -505,7 +505,7 @@ bool AquaSimDASF::Recv(Ptr<Packet> packet, const Address& dest,
 // SOURCE PACKET HANDLING
 // ============================================================================
 
-void AquaSimDASF::HandleSourcePacket(Ptr<Packet> pkt) {
+void AquaSimGDSF::HandleSourcePacket(Ptr<Packet> pkt) {
   NS_LOG_FUNCTION(this << pkt);
 
   AquaSimAddress myAddr = AquaSimAddress::ConvertFrom(GetNetDevice()->GetAddress());
@@ -525,7 +525,7 @@ void AquaSimDASF::HandleSourcePacket(Ptr<Packet> pkt) {
 
   // Classify void at the source: the reference is the source's own sink distance.
   VoidClass cls = ClassifyVoid(DistanceToSink(myPos));
-  DASFHeader::PktType pktType = (cls == VOID_NONE) ? DASFHeader::DATA : DASFHeader::FALLBACK;
+  GDSFHeader::PktType pktType = (cls == VOID_NONE) ? GDSFHeader::DATA : GDSFHeader::FALLBACK;
   bool fallbackMode = (cls != VOID_NONE);
   bool voidDetected = (cls != VOID_NONE);
 
@@ -536,20 +536,20 @@ void AquaSimDASF::HandleSourcePacket(Ptr<Packet> pkt) {
     deltaDepth = params.depthWindow;
   }
 
-  // Build DASF header
-  DASFHeader dbrDafHeader;
-  dbrDafHeader.SetPktType(pktType);
-  dbrDafHeader.SetSrcPos(myPos);
-  dbrDafHeader.SetTargetPos(m_targetPos);
-  dbrDafHeader.SetFwdPos(myPos);
-  dbrDafHeader.SetSenderDepth(myDepth);
-  dbrDafHeader.SetDeltaDepth(deltaDepth);
-  dbrDafHeader.SetFallbackMode(fallbackMode);
-  dbrDafHeader.SetVoidDetected(voidDetected);
-  dbrDafHeader.SetVoidClass(static_cast<uint8_t>(cls));
-  dbrDafHeader.SetSeqNum(seq);
-  dbrDafHeader.SetPktId(pktId);
-  dbrDafHeader.SetHopCount(0);
+  // Build GDSF header
+  GDSFHeader dgsfHeader;
+  dgsfHeader.SetPktType(pktType);
+  dgsfHeader.SetSrcPos(myPos);
+  dgsfHeader.SetTargetPos(m_targetPos);
+  dgsfHeader.SetFwdPos(myPos);
+  dgsfHeader.SetSenderDepth(myDepth);
+  dgsfHeader.SetDeltaDepth(deltaDepth);
+  dgsfHeader.SetFallbackMode(fallbackMode);
+  dgsfHeader.SetVoidDetected(voidDetected);
+  dgsfHeader.SetVoidClass(static_cast<uint8_t>(cls));
+  dgsfHeader.SetSeqNum(seq);
+  dgsfHeader.SetPktId(pktId);
+  dgsfHeader.SetHopCount(0);
 
   // Set UwsnAppTag fallback flag if in fallback
   if (fallbackMode) {
@@ -576,10 +576,10 @@ void AquaSimDASF::HandleSourcePacket(Ptr<Packet> pkt) {
   // relay (ProcessDataPacket). Recovery (FALLBACK) is a broadcast too, so the source
   // never needs a unicast path.
   AquaSimAddress firstHop = AquaSimAddress::GetBroadcast();
-  dbrDafHeader.SetNextHop(0);
+  dgsfHeader.SetNextHop(0);
   ash.SetNextHop(firstHop);
 
-  uint32_t pktSize = pkt->GetSize() + dbrDafHeader.GetSerializedSize() + ash.GetSize();
+  uint32_t pktSize = pkt->GetSize() + dgsfHeader.GetSerializedSize() + ash.GetSize();
   ash.SetSize(pktSize);
   if (m_device && m_device->GetPhy()) {
     ash.SetTxTime(m_device->GetPhy()->CalcTxTime(pktSize));
@@ -590,7 +590,7 @@ void AquaSimDASF::HandleSourcePacket(Ptr<Packet> pkt) {
   ptagOut.SetPacketType(AquaSimPtTag::PT_DBR);
   pkt->AddPacketTag(ptagOut);
 
-  pkt->AddHeader(dbrDafHeader);
+  pkt->AddHeader(dgsfHeader);
   pkt->AddHeader(ash);
 
   // Source forwards immediately (delay=0), identical to DBR
@@ -602,26 +602,26 @@ void AquaSimDASF::HandleSourcePacket(Ptr<Packet> pkt) {
 // NORMAL MODE: Pure DBR forwarding (NO sector filter)
 // ============================================================================
 
-void AquaSimDASF::ProcessDataPacket(Ptr<Packet> pkt) {
+void AquaSimGDSF::ProcessDataPacket(Ptr<Packet> pkt) {
   NS_LOG_FUNCTION(this << pkt);
 
-  DASFHeader dbrDafHeader;
+  GDSFHeader dgsfHeader;
   AquaSimHeader ash;
   pkt->RemoveHeader(ash);
-  pkt->PeekHeader(dbrDafHeader);
+  pkt->PeekHeader(dgsfHeader);
   pkt->AddHeader(ash);
 
   // Hop count protection
-  dbrDafHeader.SetHopCount(dbrDafHeader.GetHopCount() + 1);
-  if (dbrDafHeader.GetHopCount() > 64) {
-    NS_LOG_DEBUG("DASF NORMAL: Hop limit exceeded, dropping");
+  dgsfHeader.SetHopCount(dgsfHeader.GetHopCount() + 1);
+  if (dgsfHeader.GetHopCount() > 64) {
+    NS_LOG_DEBUG("GDSF NORMAL: Hop limit exceeded, dropping");
     return;
   }
 
   Vector myPos     = GetNodePosition();
-  Vector fwdPos    = dbrDafHeader.GetFwdPos();
+  Vector fwdPos    = dgsfHeader.GetFwdPos();
   double myDepth   = -myPos.z;
-  double senderDepth = dbrDafHeader.GetSenderDepth();
+  double senderDepth = dgsfHeader.GetSenderDepth();
 
   // --- CHECK 1: 3D sink progress (Ide 1, δ = 20 m) ---
   // Depth-only created 673 false void triggers on NO_VOID: a node can be at the
@@ -632,16 +632,16 @@ void AquaSimDASF::ProcessDataPacket(Ptr<Packet> pkt) {
   double delta_z = myPos.z - (-senderDepth);  // kept for the depth-shaped T_h
   const double senderDist = DistanceToSink(fwdPos);
   const double myDist     = DistanceToSink(myPos);
-  bool shallower = (myDist < senderDist - DASF_PROGRESS_MARGIN);
+  bool shallower = (myDist < senderDist - GDSF_PROGRESS_MARGIN);
 
   // --- CHECK 2: Am I the designated forwarder of this hop? ---
   // Normal mode is UNICAST: the sender picks exactly one forwarder out of its
-  // candidate set (SelectNormalForwarder) and records it in the DASF header.
+  // candidate set (SelectNormalForwarder) and records it in the GDSF header.
   // Every other node still *hears* the frame, because the link layer here is
   // AquaSimBroadcastMac, so the designation has to be enforced in routing or the
   // hop degenerates into a broadcast with a priority list.
   //
-  // The designation lives in the DASF header, NOT in AquaSimHeader::NextHop:
+  // The designation lives in the GDSF header, NOT in AquaSimHeader::NextHop:
   // AquaSimNetDevice::SendUp rewrites NextHop to the broadcast address before the
   // routing layer is called, so anything stored there is gone on arrival. That is
   // also why checking NextHop measured as "every hop is a broadcast" (0 unicast
@@ -650,16 +650,16 @@ void AquaSimDASF::ProcessDataPacket(Ptr<Packet> pkt) {
   // Two exceptions keep a unicast hop from being a single point of failure:
   //   (a) nh == 0 means "anybody may carry it" (broadcast hop, e.g. recovery);
   //   (b) the designated forwarder is us: the normal case.
-  const uint16_t designatedAddr = dbrDafHeader.GetNextHop();
+  const uint16_t designatedAddr = dgsfHeader.GetNextHop();
   const uint16_t myAddrInt = AquaSimAddress::ConvertFrom(GetNetDevice()->GetAddress()).GetAsInt();
   const bool designated = (designatedAddr == 0) || (designatedAddr == myAddrInt);
 
   Time now = Simulator::Now();
-  uint32_t pktId = dbrDafHeader.GetPktId();
+  uint32_t pktId = dgsfHeader.GetPktId();
 
   if (!shallower) {
     // Non-candidate node overhearing a unicast hop — drop silently (as DBR does).
-    NS_LOG_DEBUG("DASF NORMAL: No sink progress (delta=" << delta_z
+    NS_LOG_DEBUG("GDSF NORMAL: No sink progress (delta=" << delta_z
                  << " prog=" << (senderDist - myDist) << "), dropping");
     return;
   }
@@ -678,7 +678,7 @@ void AquaSimDASF::ProcessDataPacket(Ptr<Packet> pkt) {
       entry.lastPktId = pktId;
       m_neighborCache[srcInt] = entry;
     }
-    NS_LOG_DEBUG("DASF NORMAL: overheard hop to " << designatedAddr << ", staying silent");
+    NS_LOG_DEBUG("GDSF NORMAL: overheard hop to " << designatedAddr << ", staying silent");
     return;
   }
 
@@ -687,7 +687,7 @@ void AquaSimDASF::ProcessDataPacket(Ptr<Packet> pkt) {
   // sorted deadline queue plus purge: the earliest copy is sent, every later copy of
   // the same packet is dropped, so one hop has one transmitter.
   if (m_pktCache.count(pktId)) {
-    NS_LOG_DEBUG("DASF NORMAL: duplicate pktId=" << pktId << ", dropping");
+    NS_LOG_DEBUG("GDSF NORMAL: duplicate pktId=" << pktId << ", dropping");
     return;
   }
   m_pktCache.insert(pktId);
@@ -696,7 +696,7 @@ void AquaSimDASF::ProcessDataPacket(Ptr<Packet> pkt) {
   if (m_device && m_device->EnergyModel()) {
     double residualEnergy = m_device->EnergyModel()->GetEnergy();
     if (residualEnergy < m_minResidualEnergy) {
-      NS_LOG_DEBUG("DASF NORMAL: Low energy (" << residualEnergy << "J), dropping");
+      NS_LOG_DEBUG("GDSF NORMAL: Low energy (" << residualEnergy << "J), dropping");
       return;
     }
   }
@@ -712,19 +712,19 @@ void AquaSimDASF::ProcessDataPacket(Ptr<Packet> pkt) {
   // 40.3 transmissions per delivered packet against DBR's 26.1.
   if (CountProgressCandidates(DistanceToSink(myPos)) == 0 &&
       DistanceToSink(myPos) > m_transmissionRange &&
-      CountInRangeNeighbours() >= DASF_VOID_MIN_NEIGHBOURS) {
+      CountInRangeNeighbours() >= GDSF_VOID_MIN_NEIGHBOURS) {
     VoidClass cls = m_enableFallback ? ClassifyVoid(DistanceToSink(fwdPos)) : VOID_NONE;
     if (cls == VOID_NONE) {
       cls = VOID_SMALL;   // no shallower neighbour in a populated area is a small void
     }
     if (!m_enableFallback) {
-      NS_LOG_DEBUG("DASF NORMAL: void, fallback disabled, dropping");
+      NS_LOG_DEBUG("GDSF NORMAL: void, fallback disabled, dropping");
       return;
     }
     if (m_fallbackActivatedPackets.insert(pktId).second) {
       m_fallbackActivatedCount++;
     }
-    NS_LOG_INFO("DASF TRIGGER pos=" << myPos.x << "," << myPos.y << "," << myPos.z
+    NS_LOG_INFO("GDSF TRIGGER pos=" << myPos.x << "," << myPos.y << "," << myPos.z
                 << " depth=" << myDepth
                 << " sinkDist=" << DistanceToSink(myPos)
                 << " cands=" << CountShallowerCandidates()
@@ -734,28 +734,28 @@ void AquaSimDASF::ProcessDataPacket(Ptr<Packet> pkt) {
                 << " class=" << static_cast<uint32_t>(cls) << " -> FALLBACK");
 
     pkt->RemoveHeader(ash);
-    pkt->RemoveHeader(dbrDafHeader);
+    pkt->RemoveHeader(dgsfHeader);
 
     VoidParams params = GetVoidParams(cls);
-    dbrDafHeader.SetPktType(DASFHeader::FALLBACK);
-    dbrDafHeader.SetVoidDetected(true);
-    dbrDafHeader.SetFallbackMode(true);
-    dbrDafHeader.SetVoidClass(static_cast<uint8_t>(cls));
-    dbrDafHeader.SetDeltaDepth(params.depthWindow);
-    dbrDafHeader.SetRecoveryHops(DASF_RECOVERY_HOPS);
-    dbrDafHeader.SetNextHop(0);
-    dbrDafHeader.SetFwdPos(myPos);
-    dbrDafHeader.SetSenderDepth(myDepth);
+    dgsfHeader.SetPktType(GDSFHeader::FALLBACK);
+    dgsfHeader.SetVoidDetected(true);
+    dgsfHeader.SetFallbackMode(true);
+    dgsfHeader.SetVoidClass(static_cast<uint8_t>(cls));
+    dgsfHeader.SetDeltaDepth(params.depthWindow);
+    dgsfHeader.SetRecoveryHops(GDSF_RECOVERY_HOPS);
+    dgsfHeader.SetNextHop(0);
+    dgsfHeader.SetFwdPos(myPos);
+    dgsfHeader.SetSenderDepth(myDepth);
 
     ash.SetNumForwards(ash.GetNumForwards() + 1);
     ash.SetDirection(AquaSimHeader::DOWN);
     ash.SetNextHop(AquaSimAddress::GetBroadcast());
 
-    // Payload + DASF header only, exactly as DBR does (dbr.cc: ash.SetSize(
+    // Payload + GDSF header only, exactly as DBR does (dbr.cc: ash.SetSize(
     // p->GetSize() + dbrh.GetSerializedSize())). `ash` here still carries the
     // PREVIOUS hop's frame size, so adding ash.GetSize() inflated the frame every
     // hop (100 -> 160 -> 320 -> 480 B) and the tx time with it.
-    uint32_t recSize = pkt->GetSize() + dbrDafHeader.GetSerializedSize();
+    uint32_t recSize = pkt->GetSize() + dgsfHeader.GetSerializedSize();
     ash.SetSize(recSize);
     if (m_device && m_device->GetPhy()) {
       ash.SetTxTime(m_device->GetPhy()->CalcTxTime(recSize));
@@ -773,14 +773,14 @@ void AquaSimDASF::ProcessDataPacket(Ptr<Packet> pkt) {
     pkt->RemovePacketTag(fbTag);
     pkt->AddPacketTag(fbTag);
 
-    pkt->AddHeader(dbrDafHeader);
+    pkt->AddHeader(dgsfHeader);
     pkt->AddHeader(ash);
 
     // Recovery must move NOW (DBR's recovery branch also leaves delay at 0 and just
     // broadcasts, bounded by its 3-hop budget). A depth-proportional term here was
     // measured at ~2.7 s per recovery hop, which dominated latency and is what held
     // SMALL_VOID at 21.8% against DBR's 43.5%.
-    double recDelay = DASF_MIN_BACKOFF + m_rand->GetValue(0.0, DASF_JITTER);
+    double recDelay = GDSF_MIN_BACKOFF + m_rand->GetValue(0.0, GDSF_JITTER);
     m_scheduledForwards[pktId] = Simulator::Schedule(
         Seconds(std::max(0.0005, recDelay)), &AquaSimRouting::SendDown, this,
         pkt, AquaSimAddress::GetBroadcast(), Seconds(0));
@@ -832,7 +832,7 @@ void AquaSimDASF::ProcessDataPacket(Ptr<Packet> pkt) {
     }
   }
   if (!inSector) {
-    NS_LOG_DEBUG("DASF NORMAL: outside sink-facing sector (logged, not a filter)");
+    NS_LOG_DEBUG("GDSF NORMAL: outside sink-facing sector (logged, not a filter)");
   }
 
   // --- NORMAL-MODE FORWARDING: BROADCAST with DBR's depth-gradient holding time ---
@@ -849,22 +849,22 @@ void AquaSimDASF::ProcessDataPacket(Ptr<Packet> pkt) {
   // a unicast hop has exactly one receiver, and any single miss kills the packet,
   // while a broadcast hop keeps every other candidate as free redundancy.
   pkt->RemoveHeader(ash);
-  pkt->RemoveHeader(dbrDafHeader);
-  dbrDafHeader.SetFwdPos(myPos);
-  dbrDafHeader.SetSenderDepth(myDepth);
-  dbrDafHeader.SetVoidDetected(false);
-  dbrDafHeader.SetFallbackMode(false);
-  dbrDafHeader.SetPktType(DASFHeader::DATA);
-  dbrDafHeader.SetVoidClass(static_cast<uint8_t>(VOID_NONE));
-  dbrDafHeader.SetNextHop(0);   // normal hop: any shallower candidate may carry it
+  pkt->RemoveHeader(dgsfHeader);
+  dgsfHeader.SetFwdPos(myPos);
+  dgsfHeader.SetSenderDepth(myDepth);
+  dgsfHeader.SetVoidDetected(false);
+  dgsfHeader.SetFallbackMode(false);
+  dgsfHeader.SetPktType(GDSFHeader::DATA);
+  dgsfHeader.SetVoidClass(static_cast<uint8_t>(VOID_NONE));
+  dgsfHeader.SetNextHop(0);   // normal hop: any shallower candidate may carry it
 
   ash.SetNumForwards(ash.GetNumForwards() + 1);
   ash.SetDirection(AquaSimHeader::DOWN);
   ash.SetNextHop(AquaSimAddress::GetBroadcast());
 
-  // Payload + DASF header only. See the note in the fallback entry above: `ash`
+  // Payload + GDSF header only. See the note in the fallback entry above: `ash`
   // still holds the previous hop's m_size, so including it inflated the frame.
-  uint32_t newPktSize = pkt->GetSize() + dbrDafHeader.GetSerializedSize();
+  uint32_t newPktSize = pkt->GetSize() + dgsfHeader.GetSerializedSize();
   ash.SetSize(newPktSize);
   if (m_device && m_device->GetPhy()) {
     ash.SetTxTime(m_device->GetPhy()->CalcTxTime(newPktSize));
@@ -875,19 +875,19 @@ void AquaSimDASF::ProcessDataPacket(Ptr<Packet> pkt) {
   pkt->RemovePacketTag(ptag);
   pkt->AddPacketTag(ptag);
 
-  pkt->AddHeader(dbrDafHeader);
+  pkt->AddHeader(dgsfHeader);
   pkt->AddHeader(ash);
 
   // DBR holding-time shape, ordered on depth because delta_z is bounded by the
   // relay layer (20-80 m) and maps smoothly onto 0..0.8 s. Ordering on sink
   // progress was measured and is a collision generator: progress reaches ~250 m
-  // while DASF_MAX_RANGE is 100, so nearly every candidate clamps to zero delay.
-  double normDiff = std::min(1.0, delta_z / DASF_MAX_RANGE);
-  double delay = DASF_MIN_BACKOFF + 4.0 * (1.0 - normDiff) * DASF_MAX_DELAY;
-  delay += m_rand->GetValue(0.0, DASF_JITTER);
+  // while GDSF_MAX_RANGE is 100, so nearly every candidate clamps to zero delay.
+  double normDiff = std::min(1.0, delta_z / GDSF_MAX_RANGE);
+  double delay = GDSF_MIN_BACKOFF + 4.0 * (1.0 - normDiff) * GDSF_MAX_DELAY;
+  delay += m_rand->GetValue(0.0, GDSF_JITTER);
   delay = std::max(0.001, delay);
 
-  NS_LOG_INFO("DASF NORMAL: broadcast hop in " << delay << "s (depth=" << myDepth
+  NS_LOG_INFO("GDSF NORMAL: broadcast hop in " << delay << "s (depth=" << myDepth
               << " delta=" << delta_z << ")");
   m_scheduledForwards[pktId] = Simulator::Schedule(
       Seconds(delay), &AquaSimRouting::SendDown, this,
@@ -898,30 +898,30 @@ void AquaSimDASF::ProcessDataPacket(Ptr<Packet> pkt) {
 // FALLBACK MODE: Receiver-delegated parallel filtered broadcast
 // ============================================================================
 
-void AquaSimDASF::ProcessFallbackPacket(Ptr<Packet> packet) {
+void AquaSimGDSF::ProcessFallbackPacket(Ptr<Packet> packet) {
   NS_LOG_FUNCTION(this << packet);
 
-  DASFHeader dbrDafHeader;
+  GDSFHeader dgsfHeader;
   AquaSimHeader ash;
   packet->RemoveHeader(ash);
-  packet->PeekHeader(dbrDafHeader);
+  packet->PeekHeader(dgsfHeader);
   packet->AddHeader(ash);
 
   Vector myPos       = GetNodePosition();
-  Vector fwdPos      = dbrDafHeader.GetFwdPos();      // sender's position
-  Vector targetPos   = dbrDafHeader.GetTargetPos();
+  Vector fwdPos      = dgsfHeader.GetFwdPos();      // sender's position
+  Vector targetPos   = dgsfHeader.GetTargetPos();
   double myDepth     = -myPos.z;
-  double senderDepth = dbrDafHeader.GetSenderDepth();
+  double senderDepth = dgsfHeader.GetSenderDepth();
 
   // Read void class from header
-  uint8_t voidClass = dbrDafHeader.GetVoidClass();
+  uint8_t voidClass = dgsfHeader.GetVoidClass();
   VoidClass cls = static_cast<VoidClass>(voidClass);
   if (cls == VOID_NONE) {
     cls = VOID_SMALL;  // safety fallback
   }
   VoidParams params = GetVoidParams(cls);
 
-  NS_LOG_INFO("DASF FALLBACK: Processing at depth=" << myDepth
+  NS_LOG_INFO("GDSF FALLBACK: Processing at depth=" << myDepth
                << " senderDepth=" << senderDepth
                << " class=" << static_cast<uint32_t>(cls)
                << " cands=" << CountShallowerCandidates()
@@ -936,17 +936,17 @@ void AquaSimDASF::ProcessFallbackPacket(Ptr<Packet> packet) {
   if (CountProgressCandidates(DistanceToSink(myPos)) > 0 &&
       SelectForwarder(ash.GetSAddr(), nextAddr)) {
     packet->RemoveHeader(ash);
-    packet->RemoveHeader(dbrDafHeader);
-    dbrDafHeader.SetPktType(DASFHeader::DATA);
-    dbrDafHeader.SetVoidDetected(false);
-    dbrDafHeader.SetFallbackMode(false);
-    dbrDafHeader.SetVoidClass(0);
-    dbrDafHeader.SetFwdPos(myPos);
-    dbrDafHeader.SetSenderDepth(myDepth);
-    dbrDafHeader.SetNextHop(static_cast<uint16_t>(nextAddr));
-    packet->AddHeader(dbrDafHeader);
+    packet->RemoveHeader(dgsfHeader);
+    dgsfHeader.SetPktType(GDSFHeader::DATA);
+    dgsfHeader.SetVoidDetected(false);
+    dgsfHeader.SetFallbackMode(false);
+    dgsfHeader.SetVoidClass(0);
+    dgsfHeader.SetFwdPos(myPos);
+    dgsfHeader.SetSenderDepth(myDepth);
+    dgsfHeader.SetNextHop(static_cast<uint16_t>(nextAddr));
+    packet->AddHeader(dgsfHeader);
     packet->AddHeader(ash);
-    NS_LOG_INFO("DASF FALLBACK: RETURN-TO-GREEDY depth=" << myDepth
+    NS_LOG_INFO("GDSF FALLBACK: RETURN-TO-GREEDY depth=" << myDepth
                 << " next=" << nextAddr);
     ProcessDataPacket(packet);
     return;
@@ -959,8 +959,8 @@ void AquaSimDASF::ProcessFallbackPacket(Ptr<Packet> packet) {
   // re-detects the same dead end and re-enters fallback, so the packet ping-pongs
   // between the two modes -- measured as the fallback share RISING from 66% to 80.6%
   // on SMALL_VOID after the budget was introduced.
-  if (dbrDafHeader.GetRecoveryHops() == 0) {
-    NS_LOG_DEBUG("DASF FALLBACK: recovery budget spent, dropping");
+  if (dgsfHeader.GetRecoveryHops() == 0) {
+    NS_LOG_DEBUG("GDSF FALLBACK: recovery budget spent, dropping");
     return;
   }
 
@@ -969,7 +969,7 @@ void AquaSimDASF::ProcessFallbackPacket(Ptr<Packet> packet) {
   // reason the packet is here is that the normal rule found no shallower node.
   // A depth margin as a hard veto measured -24 pp PDR on SMALL_VOID, because the
   // only receivers left were the ones it rejected.
-  const uint32_t pktId = dbrDafHeader.GetPktId();
+  const uint32_t pktId = dgsfHeader.GetPktId();
 
   // --- CHECK 3: Receiver-side sectorisation = FILTER ---
   // The void node broadcast; every neighbour in range got a copy. Only the ones
@@ -1004,7 +1004,7 @@ void AquaSimDASF::ProcessFallbackPacket(Ptr<Packet> packet) {
   }
 
   if (!inSector) {
-    NS_LOG_DEBUG("DASF FALLBACK: outside void-exit sector, filtered out");
+    NS_LOG_DEBUG("GDSF FALLBACK: outside void-exit sector, filtered out");
     return;
   }
 
@@ -1020,13 +1020,13 @@ void AquaSimDASF::ProcessFallbackPacket(Ptr<Packet> packet) {
     }
     m_scheduledForwards.erase(pendingIt);
     m_pktCache.insert(pktId);   // purge: never arm this packet again
-    NS_LOG_DEBUG("DASF FALLBACK: another receiver already forwarding, cancelled");
+    NS_LOG_DEBUG("GDSF FALLBACK: another receiver already forwarding, cancelled");
     return;
   }
 
   // --- CHECK 5: Duplicate detection ---
   if (m_pktCache.count(pktId)) {
-    NS_LOG_DEBUG("DASF FALLBACK: Duplicate, dropping");
+    NS_LOG_DEBUG("GDSF FALLBACK: Duplicate, dropping");
     return;
   }
 
@@ -1034,7 +1034,7 @@ void AquaSimDASF::ProcessFallbackPacket(Ptr<Packet> packet) {
   if (m_device && m_device->EnergyModel()) {
     double residualEnergy = m_device->EnergyModel()->GetEnergy();
     if (residualEnergy < m_minResidualEnergy) {
-      NS_LOG_DEBUG("DASF FALLBACK: low energy, dropping");
+      NS_LOG_DEBUG("GDSF FALLBACK: low energy, dropping");
       return;
     }
   }
@@ -1050,7 +1050,7 @@ void AquaSimDASF::ProcessFallbackPacket(Ptr<Packet> packet) {
     Time now = Simulator::Now();
     if (nit2 == m_neighborCache.end() || nit2->second.lastPktId != pktId) {
       NeighEntry entry;
-      entry.pos       = dbrDafHeader.GetSrcPos();
+      entry.pos       = dgsfHeader.GetSrcPos();
       entry.depth     = -entry.pos.z;
       entry.lastHeard = now;
       entry.lastPktId = pktId;
@@ -1070,26 +1070,26 @@ void AquaSimDASF::ProcessFallbackPacket(Ptr<Packet> packet) {
 
   // --- Prepare the recovery broadcast ---
   packet->RemoveHeader(ash);
-  packet->RemoveHeader(dbrDafHeader);
-  dbrDafHeader.SetFwdPos(myPos);
-  dbrDafHeader.SetSenderDepth(myDepth);
-  dbrDafHeader.SetNextHop(0);
-  if (dbrDafHeader.GetRecoveryHops() > 0) {
-    dbrDafHeader.SetRecoveryHops(static_cast<uint8_t>(dbrDafHeader.GetRecoveryHops() - 1));
+  packet->RemoveHeader(dgsfHeader);
+  dgsfHeader.SetFwdPos(myPos);
+  dgsfHeader.SetSenderDepth(myDepth);
+  dgsfHeader.SetNextHop(0);
+  if (dgsfHeader.GetRecoveryHops() > 0) {
+    dgsfHeader.SetRecoveryHops(static_cast<uint8_t>(dgsfHeader.GetRecoveryHops() - 1));
   }
 
   ash.SetNumForwards(ash.GetNumForwards() + 1);
   ash.SetDirection(AquaSimHeader::DOWN);
   ash.SetNextHop(AquaSimAddress::GetBroadcast());
 
-  // Payload + DASF header only (same double-count fix as the normal-mode hops).
-  uint32_t newPktSize = packet->GetSize() + dbrDafHeader.GetSerializedSize();
+  // Payload + GDSF header only (same double-count fix as the normal-mode hops).
+  uint32_t newPktSize = packet->GetSize() + dgsfHeader.GetSerializedSize();
   ash.SetSize(newPktSize);
   if (m_device && m_device->GetPhy()) {
     ash.SetTxTime(m_device->GetPhy()->CalcTxTime(newPktSize));
   }
 
-  packet->AddHeader(dbrDafHeader);
+  packet->AddHeader(dgsfHeader);
   packet->AddHeader(ash);
 
   AquaSimPtTag ptag;
@@ -1101,7 +1101,7 @@ void AquaSimDASF::ProcessFallbackPacket(Ptr<Packet> packet) {
   // Position term: how far past the sender this node already reaches toward the
   // sink. The outermost node is the one that gets out of the void, so it goes first.
   const double progress = std::max(0.0, std::min(1.0,
-                             (dSenderSink - dMeSink) / DASF_MAX_RANGE));
+                             (dSenderSink - dMeSink) / GDSF_MAX_RANGE));
   // Energy term: the fullest battery goes first, so the detour is paid by the node
   // best able to pay it.
   double eRatio = 1.0;
@@ -1112,11 +1112,11 @@ void AquaSimDASF::ProcessFallbackPacket(Ptr<Packet> packet) {
     }
   }
 
-  double delay = DASF_T_HOLD_MAX * (0.5 * (1.0 - progress) + 0.5 * (1.0 - eRatio));
-  delay += m_rand->GetValue(0.0, DASF_JITTER);
+  double delay = GDSF_T_HOLD_MAX * (0.5 * (1.0 - progress) + 0.5 * (1.0 - eRatio));
+  delay += m_rand->GetValue(0.0, GDSF_JITTER);
   delay = std::max(0.0005, delay);
 
-  NS_LOG_INFO("DASF FALLBACK: armed T_hold=" << delay << "s (cls="
+  NS_LOG_INFO("GDSF FALLBACK: armed T_hold=" << delay << "s (cls="
               << static_cast<uint32_t>(cls) << " progress=" << progress
               << " energy=" << eRatio << " dist=" << dist << ")");
 
@@ -1129,22 +1129,22 @@ void AquaSimDASF::ProcessFallbackPacket(Ptr<Packet> packet) {
 // BEACON HANDLER
 // ============================================================================
 
-void AquaSimDASF::ProcessBeacon(Ptr<Packet> packet) {
+void AquaSimGDSF::ProcessBeacon(Ptr<Packet> packet) {
   NS_LOG_FUNCTION(this << packet);
 
-  DASFHeader dbrDafHeader;
+  GDSFHeader dgsfHeader;
   AquaSimHeader ash;
   packet->RemoveHeader(ash);
-  packet->PeekHeader(dbrDafHeader);
+  packet->PeekHeader(dgsfHeader);
   packet->AddHeader(ash);
 
   // Record neighbor position from beacon for future void classification
   AquaSimAddress src = ash.GetSAddr();
   if (src != GetNetDevice()->GetAddress()) {
     uint32_t srcInt = src.GetAsInt();
-    Vector neighPos  = dbrDafHeader.GetSrcPos();
+    Vector neighPos  = dgsfHeader.GetSrcPos();
     double neighDepth = -neighPos.z;
-    uint32_t neighPktId = dbrDafHeader.GetPktId();
+    uint32_t neighPktId = dgsfHeader.GetPktId();
     Time now = Simulator::Now();
 
     auto it = m_neighborCache.find(srcInt);
@@ -1165,13 +1165,13 @@ void AquaSimDASF::ProcessBeacon(Ptr<Packet> packet) {
 // VOID CLASSIFICATION
 // ============================================================================
 
-double AquaSimDASF::DistanceToSink(const Vector& pos) const {
+double AquaSimGDSF::DistanceToSink(const Vector& pos) const {
   return sqrt(pow(pos.x - m_targetPos.x, 2) +
               pow(pos.y - m_targetPos.y, 2) +
               pow(pos.z - m_targetPos.z, 2));
 }
 
-int AquaSimDASF::CountProgressCandidates(double refDist) const {
+int AquaSimGDSF::CountProgressCandidates(double refDist) const {
   Vector myPos = GetNodePosition();
   Time now = Simulator::Now();
   int n = 0;
@@ -1186,14 +1186,14 @@ int AquaSimDASF::CountProgressCandidates(double refDist) const {
     if (d > m_transmissionRange) {
       continue;
     }
-    if (DistanceToSink(ne.pos) < refDist - DASF_PROGRESS_MARGIN) {
+    if (DistanceToSink(ne.pos) < refDist - GDSF_PROGRESS_MARGIN) {
       n++;
     }
   }
   return n;
 }
 
-int AquaSimDASF::CountForwardCandidates(double halfAngleDeg) const {
+int AquaSimGDSF::CountForwardCandidates(double halfAngleDeg) const {
   Vector myPos = GetNodePosition();
   Time now = Simulator::Now();
   Vector toSink(m_targetPos.x - myPos.x,
@@ -1228,7 +1228,7 @@ int AquaSimDASF::CountForwardCandidates(double halfAngleDeg) const {
   return n;
 }
 
-VoidClass AquaSimDASF::ClassifyVoid(double /*refDist*/) const {
+VoidClass AquaSimGDSF::ClassifyVoid(double /*refDist*/) const {
   NS_LOG_FUNCTION(this);
 
   // Bootstrap guard: with no fresh neighbour information there is no evidence of
@@ -1256,7 +1256,7 @@ VoidClass AquaSimDASF::ClassifyVoid(double /*refDist*/) const {
   //     because in a randomly spread relay layer somebody is always a metre closer,
   //     while the *depth* rule -- the one that actually decides the hop -- was empty.
   // DBR survives these topologies precisely because it switches to recovery at a dead
-  // end; without this trigger DASF simply stopped where DBR recovered.
+  // end; without this trigger GDSF simply stopped where DBR recovered.
   //
   // Severity follows naskah 2.6: read from how many in-range neighbours remain at all,
   // because those off-axis/deeper nodes are what the recovery search may spend.
@@ -1273,7 +1273,7 @@ VoidClass AquaSimDASF::ClassifyVoid(double /*refDist*/) const {
   const int cands = CountProgressCandidates(DistanceToSink(GetNodePosition()));
   const int all   = CountInRangeNeighbours();
 
-  NS_LOG_DEBUG("DASF VOID: myDepth=" << -GetNodePosition().z
+  NS_LOG_DEBUG("GDSF VOID: myDepth=" << -GetNodePosition().z
               << " cands=" << cands << " all=" << all
               << " fresh=" << freshEntries
               << " cacheSize=" << m_neighborCache.size());
@@ -1286,13 +1286,13 @@ VoidClass AquaSimDASF::ClassifyVoid(double /*refDist*/) const {
   return VOID_SMALL;                  // plenty of neighbours, all of them deeper
 }
 
-bool AquaSimDASF::SelectForwarder(AquaSimAddress prevHop, int& outAddr) const {
+bool AquaSimGDSF::SelectForwarder(AquaSimAddress prevHop, int& outAddr) const {
   Vector myPos = GetNodePosition();
   Time now = Simulator::Now();
   const double myDist = DistanceToSink(myPos);
   const uint32_t prevInt = prevHop.GetAsInt();
   bool found = false;
-  double bestDist = myDist - DASF_PROGRESS_MARGIN;  // must improve by δ
+  double bestDist = myDist - GDSF_PROGRESS_MARGIN;  // must improve by δ
   int bestAddr = 0;
 
   for (const auto& pair : m_neighborCache) {
@@ -1326,7 +1326,7 @@ bool AquaSimDASF::SelectForwarder(AquaSimAddress prevHop, int& outAddr) const {
   return found;
 }
 
-int AquaSimDASF::CountInRangeNeighbours() const {
+int AquaSimGDSF::CountInRangeNeighbours() const {
   Vector myPos = GetNodePosition();
   Time now = Simulator::Now();
   int n = 0;
@@ -1345,7 +1345,7 @@ int AquaSimDASF::CountInRangeNeighbours() const {
   return n;
 }
 
-int AquaSimDASF::CountShallowerCandidates(bool sectorOnly) const {
+int AquaSimGDSF::CountShallowerCandidates(bool sectorOnly) const {
   Vector myPos = GetNodePosition();
   double myDepth = -myPos.z;
   Time now = Simulator::Now();
@@ -1390,7 +1390,7 @@ int AquaSimDASF::CountShallowerCandidates(bool sectorOnly) const {
   return cands;
 }
 
-VoidParams AquaSimDASF::GetVoidParams(VoidClass c) const {
+VoidParams AquaSimGDSF::GetVoidParams(VoidClass c) const {
   VoidParams p;
   switch (c) {
     case VOID_SMALL:
@@ -1432,20 +1432,20 @@ VoidParams AquaSimDASF::GetVoidParams(VoidClass c) const {
 // ============================================================================
 
 // ============================================================================
-bool AquaSimDASF::IsDeadLoop(Ptr<Packet> packet) {  DASFHeader dbrDafHeader;
+bool AquaSimGDSF::IsDeadLoop(Ptr<Packet> packet) {  GDSFHeader dgsfHeader;
   AquaSimHeader ash;
   packet->RemoveHeader(ash);
-  packet->PeekHeader(dbrDafHeader);
+  packet->PeekHeader(dgsfHeader);
   packet->AddHeader(ash);
 
   Vector myPos  = GetNodePosition();
-  Vector fwdPos = dbrDafHeader.GetFwdPos();
+  Vector fwdPos = dgsfHeader.GetFwdPos();
 
   // Check if forward position equals our position (loop detected)
   return (fwdPos.x == myPos.x && fwdPos.y == myPos.y && fwdPos.z == myPos.z);
 }
 
-Vector AquaSimDASF::GetNodePosition() const {
+Vector AquaSimGDSF::GetNodePosition() const {
   if (m_device) {
     Ptr<MobilityModel> mobility = m_device->GetNode()->GetObject<MobilityModel>();
     if (mobility) return mobility->GetPosition();
@@ -1457,9 +1457,9 @@ Vector AquaSimDASF::GetNodePosition() const {
 // BEACON SYSTEM
 // ============================================================================
 
-void AquaSimDASF::SendBeacon() {
+void AquaSimGDSF::SendBeacon() {
   Ptr<Packet> beacon = Create<Packet>();
-  DASFHeader dbrDafHeader;
+  GDSFHeader dgsfHeader;
   Vector myPos = GetNodePosition();
 
   // Unique beacon ID: same scheme as data packets
@@ -1467,21 +1467,21 @@ void AquaSimDASF::SendBeacon() {
   uint32_t beaconPktId = (static_cast<uint32_t>(myAddr.GetAsInt()) << 8) |
                          ((m_pkCnt++) & 0xFF);
 
-  dbrDafHeader.SetPktType(DASFHeader::BEACON);
-  dbrDafHeader.SetSrcPos(myPos);
-  dbrDafHeader.SetSenderDepth(-myPos.z);
-  dbrDafHeader.SetTargetPos(m_targetPos);
-  dbrDafHeader.SetSeqNum(m_pkCnt);
-  dbrDafHeader.SetPktId(beaconPktId);
-  dbrDafHeader.SetHopCount(0);
-  dbrDafHeader.SetVoidClass(0);
-  dbrDafHeader.SetFallbackMode(false);
-  dbrDafHeader.SetVoidDetected(false);
-  dbrDafHeader.SetDeltaDepth(0.0);
+  dgsfHeader.SetPktType(GDSFHeader::BEACON);
+  dgsfHeader.SetSrcPos(myPos);
+  dgsfHeader.SetSenderDepth(-myPos.z);
+  dgsfHeader.SetTargetPos(m_targetPos);
+  dgsfHeader.SetSeqNum(m_pkCnt);
+  dgsfHeader.SetPktId(beaconPktId);
+  dgsfHeader.SetHopCount(0);
+  dgsfHeader.SetVoidClass(0);
+  dgsfHeader.SetFallbackMode(false);
+  dgsfHeader.SetVoidDetected(false);
+  dgsfHeader.SetDeltaDepth(0.0);
 
   // Duplicate check for beacons
   if (m_pktCache.count(beaconPktId)) {
-    NS_LOG_DEBUG("DASF: Duplicate beacon, skipping");
+    NS_LOG_DEBUG("GDSF: Duplicate beacon, skipping");
     return;
   }
   m_pktCache.insert(beaconPktId);
@@ -1493,49 +1493,49 @@ void AquaSimDASF::SendBeacon() {
   ash.SetDirection(AquaSimHeader::DOWN);
   ash.SetTimeStamp(Simulator::Now());
   ash.SetNumForwards(0);
-  // The frame carries the DASF header only, so the size must cover it; the old
+  // The frame carries the GDSF header only, so the size must cover it; the old
   // value ignored it and every receiver under-read the packet.
-  ash.SetSize(dbrDafHeader.GetSerializedSize());
+  ash.SetSize(dgsfHeader.GetSerializedSize());
 
-  // AddHeader prepends, so the DASF header must be added first and the
+  // AddHeader prepends, so the GDSF header must be added first and the
   // AquaSimHeader last to end up at the head of the packet.
-  beacon->AddHeader(dbrDafHeader);
+  beacon->AddHeader(dgsfHeader);
   beacon->AddHeader(ash);
 
-  NS_LOG_DEBUG("DASF: Sending beacon #" << m_beaconCount
+  NS_LOG_DEBUG("GDSF: Sending beacon #" << m_beaconCount
               << " pos=(" << myPos.x << "," << myPos.y << "," << myPos.z << ")");
   SendDown(beacon, AquaSimAddress::GetBroadcast(), Seconds(0));
 }
 
-void AquaSimDASF::BeaconCallback() {
+void AquaSimGDSF::BeaconCallback() {
   NS_LOG_FUNCTION(this);
   SendBeacon();
   // Send 3 initial beacons at 0.5s intervals to populate neighbor cache
   m_beaconCount++;
   if (m_beaconCount < 3) {
-    Simulator::Schedule(Seconds(0.5), &AquaSimDASF::BeaconCallback, this);
+    Simulator::Schedule(Seconds(0.5), &AquaSimGDSF::BeaconCallback, this);
   } else {
     // After initial burst, schedule periodic beacons every BeaconInterval
-    Simulator::Schedule(Seconds(m_beaconInterval), &AquaSimDASF::BeaconCallback, this);
+    Simulator::Schedule(Seconds(m_beaconInterval), &AquaSimGDSF::BeaconCallback, this);
   }
 }
 
-void AquaSimDASF::StartBeacons() {
+void AquaSimGDSF::StartBeacons() {
   NS_LOG_FUNCTION(this);
   // Stagger initial beacon start per node: 0.01s to ~0.51s (before data at 1.0s)
   // Use node address to ensure unique delay per node (avoids shared RNG stream issue)
   AquaSimAddress myAddr = AquaSimAddress::ConvertFrom(GetNetDevice()->GetAddress());
   uint32_t addrInt = myAddr.GetAsInt();
   double startDelay = 0.01 + (addrInt % 1000) * 0.0005;  // 0.01s to ~0.51s
-  NS_LOG_INFO("DASF: Scheduling first beacon at " << startDelay << "s");
-  Simulator::Schedule(Seconds(startDelay), &AquaSimDASF::BeaconCallback, this);
+  NS_LOG_INFO("GDSF: Scheduling first beacon at " << startDelay << "s");
+  Simulator::Schedule(Seconds(startDelay), &AquaSimGDSF::BeaconCallback, this);
 }
 
 // ============================================================================
 // DISPOSE
 // ============================================================================
 
-void AquaSimDASF::DoDispose() {
+void AquaSimGDSF::DoDispose() {
   m_pktCache.clear();
   m_neighborCache.clear();
   m_scheduledForwards.clear();
@@ -1548,19 +1548,19 @@ void AquaSimDASF::DoDispose() {
 // ATTRIBUTE GETTERS/SETTERS
 // ============================================================================
 
-void AquaSimDASF::SetDeltaDepth(double delta)          { m_deltaDepth = delta; }
-double AquaSimDASF::GetDeltaDepth() const              { return m_deltaDepth; }
-void AquaSimDASF::SetTargetPos(Vector pos)             { m_targetPos = pos; }
-Vector AquaSimDASF::GetTargetPos() const               { return m_targetPos; }
-void AquaSimDASF::SetTransmissionRange(double range)   { m_transmissionRange = range; }
-double AquaSimDASF::GetTransmissionRange() const       { return m_transmissionRange; }
-void AquaSimDASF::SetVoidRadiusThreshold(double r)     { m_voidRadiusThreshold = r; }
-double AquaSimDASF::GetVoidRadiusThreshold() const     { return m_voidRadiusThreshold; }
-void AquaSimDASF::SetInVoidCondition(bool v)           { m_inVoidCondition = v; }
-bool AquaSimDASF::GetInVoidCondition() const           { return m_inVoidCondition; }
-uint32_t AquaSimDASF::GetFallbackActivatedCount() const { return m_fallbackActivatedCount; }
+void AquaSimGDSF::SetDeltaDepth(double delta)          { m_deltaDepth = delta; }
+double AquaSimGDSF::GetDeltaDepth() const              { return m_deltaDepth; }
+void AquaSimGDSF::SetTargetPos(Vector pos)             { m_targetPos = pos; }
+Vector AquaSimGDSF::GetTargetPos() const               { return m_targetPos; }
+void AquaSimGDSF::SetTransmissionRange(double range)   { m_transmissionRange = range; }
+double AquaSimGDSF::GetTransmissionRange() const       { return m_transmissionRange; }
+void AquaSimGDSF::SetVoidRadiusThreshold(double r)     { m_voidRadiusThreshold = r; }
+double AquaSimGDSF::GetVoidRadiusThreshold() const     { return m_voidRadiusThreshold; }
+void AquaSimGDSF::SetInVoidCondition(bool v)           { m_inVoidCondition = v; }
+bool AquaSimGDSF::GetInVoidCondition() const           { return m_inVoidCondition; }
+uint32_t AquaSimGDSF::GetFallbackActivatedCount() const { return m_fallbackActivatedCount; }
 
-void AquaSimDASF::AddNeighbor(AquaSimAddress addr, Vector pos, double depth) {
+void AquaSimGDSF::AddNeighbor(AquaSimAddress addr, Vector pos, double depth) {
   uint32_t srcInt = addr.GetAsInt();
   NeighEntry entry;
   entry.pos       = pos;

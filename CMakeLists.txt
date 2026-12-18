@@ -41,7 +41,7 @@ build_lib(
     model/aqua-sim-rmac-buffer.cc
     model/aqua-sim-rmac.cc
     model/aqua-sim-routing-buffer.cc
-    model/aqua-sim-routing-dasf.cc
+    model/aqua-sim-routing-dgsf.cc
     model/aqua-sim-routing-eedbr.cc
     model/aqua-sim-routing-vbf.cc
     model/aqua-sim-routing-vbva.cc
@@ -113,7 +113,7 @@ build_lib(
     model/aqua-sim-rmac-buffer.h
     model/aqua-sim-rmac.h
     model/aqua-sim-routing-buffer.h
-    model/aqua-sim-routing-dasf.h
+    model/aqua-sim-routing-dgsf.h
     model/aqua-sim-routing-eedbr.h
     model/aqua-sim-routing-vbf.h
     model/aqua-sim-routing-vbva.h

@@ -16,7 +16,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 # Konfigurasi
 MICROBENCH_PATH = "/home/xsar/ns-3.42/build/src/aqua-sim-ng/ns3.42-uwsn-microbench"
 OUTPUT_DIR = "/home/xsar/ns-3.42/build/src/aqua-sim-ng/bench_results"
-PROTOCOLS = ["DBR", "VBF", "HHVBF", "VAPR", "DASF"]
+PROTOCOLS = ["DBR", "VBF", "HHVBF", "VAPR", "GDSF"]
 DENSITIES = ["SPARSE", "MEDIUM", "DENSE"]
 VOID_TYPES = ["NO_VOID", "SMALL_VOID", "LARGE_VOID"]
 SEEDS = [1, 2, 3]
